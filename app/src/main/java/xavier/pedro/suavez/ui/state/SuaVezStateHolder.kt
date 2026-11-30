@@ -26,6 +26,7 @@ import xavier.pedro.suavez.data.repository.toUiMember
 import xavier.pedro.suavez.data.repository.toUiRecurringTask
 import xavier.pedro.suavez.data.repository.toUiUser
 import xavier.pedro.suavez.notifications.NoOpTaskReminderScheduler
+import xavier.pedro.suavez.notifications.ReminderMilestone
 import xavier.pedro.suavez.notifications.ScheduledReminder
 import xavier.pedro.suavez.notifications.TaskReminderScheduler
 import java.util.TimeZone
@@ -55,8 +56,13 @@ class SuaVezStateHolder(
     private var currentWeekKey: String = DateCycleUtils.currentIsoWeekKey()
     private var lastToggledAssignmentId: String? = null
     private val claimedInSessionIds = mutableSetOf<String>()
-    private val scheduledReminders = mutableMapOf<String, ScheduledReminder>()
+    private val scheduledReminders = mutableMapOf<ReminderKey, ScheduledReminder>()
     private var hasReconciledCurrentSession: Boolean = false
+
+    private data class ReminderKey(
+        val assignmentId: String,
+        val milestone: ReminderMilestone,
+    )
 
     private var houseObservationJob: Job? = null
     private var weekAssignmentsJob: Job? = null
@@ -714,38 +720,46 @@ class SuaVezStateHolder(
 
         val nowMillis = nowProvider()
         val timeZone = timeZoneProvider()
-        val desiredById = LinkedHashMap<String, ScheduledReminder>()
+        val desiredByKey = LinkedHashMap<ReminderKey, ScheduledReminder>()
 
         for (assignment in assignments) {
             if (assignment.responsavelUid != currentUid || assignment.isConcluida()) continue
-            val deadline = assignment.deadline.toTaskDeadline()
-            val triggerAtMillis = DateCycleUtils.computeReminderTriggerAtMillis(
-                semanaKey = weekKey,
-                deadline = deadline,
+            val triggers = DateCycleUtils.computeReminderTriggers(
+                dataAgendada = assignment.dataAgendada,
+                horario = assignment.horario,
+                semanaKey = assignment.semana.ifBlank { weekKey },
+                deadline = assignment.deadline.toTaskDeadline(),
                 nowMillis = nowMillis,
                 timeZone = timeZone,
-            ) ?: continue
-            desiredById[assignment.id] = ScheduledReminder(
-                assignmentId = assignment.id,
-                taskTitle = assignment.titulo,
-                triggerAtMillis = triggerAtMillis,
             )
+            for (trigger in triggers) {
+                val key = ReminderKey(assignment.id, trigger.milestone)
+                desiredByKey[key] = ScheduledReminder(
+                    assignmentId = assignment.id,
+                    milestone = trigger.milestone,
+                    taskTitle = assignment.titulo,
+                    triggerAtMillis = trigger.triggerAtMillis,
+                    scheduledTime = trigger.scheduledTime,
+                )
+            }
         }
 
-        val toCancel = scheduledReminders.keys.filter { it !in desiredById }
-        for (assignmentId in toCancel) {
-            reminderScheduler.cancel(assignmentId)
-            scheduledReminders.remove(assignmentId)
+        val toCancel = scheduledReminders.keys.filter { it !in desiredByKey }
+        for (key in toCancel) {
+            reminderScheduler.cancel(key.assignmentId, key.milestone)
+            scheduledReminders.remove(key)
         }
 
-        for ((assignmentId, desired) in desiredById) {
-            if (scheduledReminders[assignmentId] != desired) {
+        for ((key, desired) in desiredByKey) {
+            if (scheduledReminders[key] != desired) {
                 reminderScheduler.scheduleOrReplace(
-                    assignmentId = assignmentId,
+                    assignmentId = desired.assignmentId,
+                    milestone = desired.milestone,
                     taskTitle = desired.taskTitle,
                     triggerAtMillis = desired.triggerAtMillis,
+                    scheduledTime = desired.scheduledTime,
                 )
-                scheduledReminders[assignmentId] = desired
+                scheduledReminders[key] = desired
             }
         }
     }

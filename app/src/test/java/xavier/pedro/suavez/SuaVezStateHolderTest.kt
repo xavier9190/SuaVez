@@ -47,6 +47,7 @@ import xavier.pedro.suavez.ui.state.TaskCategory
 import xavier.pedro.suavez.ui.state.TaskDeadline
 import xavier.pedro.suavez.ui.state.TaskFrequency
 import xavier.pedro.suavez.data.repository.AuthSession
+import xavier.pedro.suavez.notifications.ReminderMilestone
 import xavier.pedro.suavez.notifications.ScheduledReminder
 import xavier.pedro.suavez.notifications.TaskReminderScheduler
 import xavier.pedro.suavez.ui.state.UiUser
@@ -906,8 +907,10 @@ class SuaVezStateHolderTest {
         val zoneId = ZoneId.of("America/Recife")
         val timeZone = TimeZone.getTimeZone(zoneId)
         val mondayW16 = ZonedDateTime.of(2026, 4, 13, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
-        val expectedFriday = ZonedDateTime.of(2026, 4, 17, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
-        val expectedSaturday = ZonedDateTime.of(2026, 4, 18, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expectedFriday9am = ZonedDateTime.of(2026, 4, 17, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expectedSaturday8am = ZonedDateTime.of(2026, 4, 18, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expectedSaturday9am = ZonedDateTime.of(2026, 4, 18, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expectedSunday8am = ZonedDateTime.of(2026, 4, 19, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
         var currentNow = mondayW16
 
         val fake = FakeSuaVezDataSource(initialWeekKey = "2026-W16")
@@ -928,27 +931,48 @@ class SuaVezStateHolderTest {
             state.addWeeklyTask("Organizar armário", TaskCategory.OUTRAS, 2, TaskDeadline.SEM_PRAZO)
 
             val byTitle = state.uiState.value.openAssignments.associateBy { it.titulo }
-            state.claimOpenTask(byTitle.getValue("Lavar banheiro").id)
-            state.claimOpenTask(byTitle.getValue("Fazer feira").id)
+            val banheiroId = byTitle.getValue("Lavar banheiro").id
+            val feiraId = byTitle.getValue("Fazer feira").id
+            state.claimOpenTask(banheiroId)
+            state.claimOpenTask(feiraId)
             state.claimOpenTask(byTitle.getValue("Tirar lixo").id)
             state.claimOpenTask(byTitle.getValue("Organizar armário").id)
 
-            assertEquals(2, scheduler.scheduled.size)
+            assertEquals(4, scheduler.scheduled.size)
             assertEquals(
-                ScheduledReminder(byTitle.getValue("Lavar banheiro").id, "Lavar banheiro", expectedFriday),
-                scheduler.scheduled[byTitle.getValue("Lavar banheiro").id],
+                ScheduledReminder(banheiroId, ReminderMilestone.BEFORE_24H, "Lavar banheiro", expectedFriday9am),
+                scheduler.scheduled[banheiroId to ReminderMilestone.BEFORE_24H],
             )
             assertEquals(
-                ScheduledReminder(byTitle.getValue("Fazer feira").id, "Fazer feira", expectedSaturday),
-                scheduler.scheduled[byTitle.getValue("Fazer feira").id],
+                ScheduledReminder(banheiroId, ReminderMilestone.BEFORE_1H, "Lavar banheiro", expectedSaturday8am),
+                scheduler.scheduled[banheiroId to ReminderMilestone.BEFORE_1H],
+            )
+            assertEquals(
+                ScheduledReminder(feiraId, ReminderMilestone.BEFORE_24H, "Fazer feira", expectedSaturday9am),
+                scheduler.scheduled[feiraId to ReminderMilestone.BEFORE_24H],
+            )
+            assertEquals(
+                ScheduledReminder(feiraId, ReminderMilestone.BEFORE_1H, "Fazer feira", expectedSunday8am),
+                scheduler.scheduled[feiraId to ReminderMilestone.BEFORE_1H],
             )
 
-            // Com relógio após sexta 09:00, nova tarefa SABADO não deve ser agendada
-            currentNow = expectedFriday + 60_000L
+            // Com relógio após sexta 09:00 e antes de sábado 08:00, nova tarefa SABADO agenda apenas 1h
+            currentNow = expectedFriday9am + 60_000L
             state.addWeeklyTask("Lavar quintal", TaskCategory.LIMPEZA, 5, TaskDeadline.SABADO)
             val lateId = state.uiState.value.openAssignments.first { it.titulo == "Lavar quintal" }.id
             state.claimOpenTask(lateId)
-            assertNull(scheduler.scheduled[lateId])
+            assertNull(scheduler.scheduled[lateId to ReminderMilestone.BEFORE_24H])
+            assertEquals(
+                ScheduledReminder(lateId, ReminderMilestone.BEFORE_1H, "Lavar quintal", expectedSaturday8am),
+                scheduler.scheduled[lateId to ReminderMilestone.BEFORE_1H],
+            )
+
+            // Com relógio após sábado 08:00, nenhum marco é agendado
+            currentNow = expectedSaturday8am + 60_000L
+            state.addWeeklyTask("Lavar varanda", TaskCategory.LIMPEZA, 5, TaskDeadline.SABADO)
+            val expiredId = state.uiState.value.openAssignments.first { it.titulo == "Lavar varanda" }.id
+            state.claimOpenTask(expiredId)
+            assertTrue(scheduler.forAssignment(expiredId).isEmpty())
         } finally {
             testScope.cancel()
         }
@@ -959,7 +983,8 @@ class SuaVezStateHolderTest {
         val zoneId = ZoneId.of("America/Recife")
         val timeZone = TimeZone.getTimeZone(zoneId)
         val mondayW16 = ZonedDateTime.of(2026, 4, 13, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
-        val expectedFriday = ZonedDateTime.of(2026, 4, 17, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expectedFriday9am = ZonedDateTime.of(2026, 4, 17, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expectedSaturday8am = ZonedDateTime.of(2026, 4, 18, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
 
         val fake = FakeSuaVezDataSource(initialWeekKey = "2026-W16")
         val scheduler = FakeTaskReminderScheduler()
@@ -982,9 +1007,17 @@ class SuaVezStateHolderTest {
             val otherAssigned = state.uiState.value.assignments.filter { it.assigneeUid == MEMBER_UID }
             assertEquals(1, myAssigned.size)
             assertEquals(1, otherAssigned.size)
-            assertEquals(setOf(myAssigned.first().id), scheduler.scheduled.keys)
-            assertEquals(expectedFriday, scheduler.scheduled[myAssigned.first().id]?.triggerAtMillis)
-            assertFalse(scheduler.scheduled.containsKey(otherAssigned.first().id))
+            val myId = myAssigned.first().id
+            assertEquals(
+                setOf(
+                    myId to ReminderMilestone.BEFORE_24H,
+                    myId to ReminderMilestone.BEFORE_1H,
+                ),
+                scheduler.scheduled.keys,
+            )
+            assertEquals(expectedFriday9am, scheduler.scheduled[myId to ReminderMilestone.BEFORE_24H]?.triggerAtMillis)
+            assertEquals(expectedSaturday8am, scheduler.scheduled[myId to ReminderMilestone.BEFORE_1H]?.triggerAtMillis)
+            assertTrue(scheduler.forAssignment(otherAssigned.first().id).isEmpty())
         } finally {
             testScope.cancel()
         }
@@ -995,8 +1028,10 @@ class SuaVezStateHolderTest {
         val zoneId = ZoneId.of("America/Recife")
         val timeZone = TimeZone.getTimeZone(zoneId)
         val mondayW16 = ZonedDateTime.of(2026, 4, 13, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
-        val expectedFriday = ZonedDateTime.of(2026, 4, 17, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
-        val expectedSaturday = ZonedDateTime.of(2026, 4, 18, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expectedFriday9am = ZonedDateTime.of(2026, 4, 17, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expectedSaturday8am = ZonedDateTime.of(2026, 4, 18, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expectedSaturday9am = ZonedDateTime.of(2026, 4, 18, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expectedSunday8am = ZonedDateTime.of(2026, 4, 19, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
 
         val fake = FakeSuaVezDataSource(initialWeekKey = "2026-W16")
         val scheduler = FakeTaskReminderScheduler()
@@ -1013,20 +1048,35 @@ class SuaVezStateHolderTest {
             state.addWeeklyTask("Lavar banheiro", TaskCategory.LIMPEZA, 5, TaskDeadline.SABADO)
             val id = state.uiState.value.openAssignments.single().id
             state.claimOpenTask(id)
-            assertEquals(ScheduledReminder(id, "Lavar banheiro", expectedFriday), scheduler.scheduled[id])
+            assertEquals(
+                ScheduledReminder(id, ReminderMilestone.BEFORE_24H, "Lavar banheiro", expectedFriday9am),
+                scheduler.scheduled[id to ReminderMilestone.BEFORE_24H],
+            )
+            assertEquals(
+                ScheduledReminder(id, ReminderMilestone.BEFORE_1H, "Lavar banheiro", expectedSaturday8am),
+                scheduler.scheduled[id to ReminderMilestone.BEFORE_1H],
+            )
 
             state.updateWeeklyAssignment(id, "Lavar suíte", TaskCategory.LIMPEZA, 5, TaskDeadline.DOMINGO)
-            assertEquals(ScheduledReminder(id, "Lavar suíte", expectedSaturday), scheduler.scheduled[id])
+            assertEquals(
+                ScheduledReminder(id, ReminderMilestone.BEFORE_24H, "Lavar suíte", expectedSaturday9am),
+                scheduler.scheduled[id to ReminderMilestone.BEFORE_24H],
+            )
+            assertEquals(
+                ScheduledReminder(id, ReminderMilestone.BEFORE_1H, "Lavar suíte", expectedSunday8am),
+                scheduler.scheduled[id to ReminderMilestone.BEFORE_1H],
+            )
 
             state.updateWeeklyAssignment(id, "Lavar suíte", TaskCategory.LIMPEZA, 5, TaskDeadline.HOJE)
-            assertNull(scheduler.scheduled[id])
-            assertTrue(id in scheduler.cancelCalls)
+            assertTrue(scheduler.forAssignment(id).isEmpty())
+            assertTrue((id to ReminderMilestone.BEFORE_24H) in scheduler.cancelCalls)
+            assertTrue((id to ReminderMilestone.BEFORE_1H) in scheduler.cancelCalls)
 
             state.updateWeeklyAssignment(id, "Lavar suíte", TaskCategory.LIMPEZA, 5, TaskDeadline.SABADO)
-            assertEquals(ScheduledReminder(id, "Lavar suíte", expectedFriday), scheduler.scheduled[id])
+            assertEquals(2, scheduler.forAssignment(id).size)
 
             state.deleteWeeklyAssignment(id)
-            assertNull(scheduler.scheduled[id])
+            assertTrue(scheduler.forAssignment(id).isEmpty())
         } finally {
             testScope.cancel()
         }
@@ -1037,7 +1087,8 @@ class SuaVezStateHolderTest {
         val zoneId = ZoneId.of("America/Recife")
         val timeZone = TimeZone.getTimeZone(zoneId)
         val mondayW16 = ZonedDateTime.of(2026, 4, 13, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
-        val expectedFriday = ZonedDateTime.of(2026, 4, 17, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expectedFriday9am = ZonedDateTime.of(2026, 4, 17, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expectedSaturday8am = ZonedDateTime.of(2026, 4, 18, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
 
         val fake = FakeSuaVezDataSource(initialWeekKey = "2026-W16")
         val scheduler = FakeTaskReminderScheduler()
@@ -1054,14 +1105,17 @@ class SuaVezStateHolderTest {
             state.addWeeklyTask("Lavar banheiro", TaskCategory.LIMPEZA, 5, TaskDeadline.SABADO)
             val id = state.uiState.value.openAssignments.single().id
             state.claimOpenTask(id)
-            assertEquals(expectedFriday, scheduler.scheduled[id]?.triggerAtMillis)
+            assertEquals(expectedFriday9am, scheduler.scheduled[id to ReminderMilestone.BEFORE_24H]?.triggerAtMillis)
+            assertEquals(expectedSaturday8am, scheduler.scheduled[id to ReminderMilestone.BEFORE_1H]?.triggerAtMillis)
 
             state.toggleTaskDone(id)
-            assertNull(scheduler.scheduled[id])
-            assertTrue(id in scheduler.cancelCalls)
+            assertTrue(scheduler.forAssignment(id).isEmpty())
+            assertTrue((id to ReminderMilestone.BEFORE_24H) in scheduler.cancelCalls)
+            assertTrue((id to ReminderMilestone.BEFORE_1H) in scheduler.cancelCalls)
 
             state.uiState.value.snackbar?.onAction?.invoke()
-            assertEquals(ScheduledReminder(id, "Lavar banheiro", expectedFriday), scheduler.scheduled[id])
+            assertEquals(expectedFriday9am, scheduler.scheduled[id to ReminderMilestone.BEFORE_24H]?.triggerAtMillis)
+            assertEquals(expectedSaturday8am, scheduler.scheduled[id to ReminderMilestone.BEFORE_1H]?.triggerAtMillis)
         } finally {
             testScope.cancel()
         }
@@ -1073,6 +1127,7 @@ class SuaVezStateHolderTest {
         val timeZone = TimeZone.getTimeZone(zoneId)
         val mondayW16 = ZonedDateTime.of(2026, 4, 13, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
         val expectedFridayW17 = ZonedDateTime.of(2026, 4, 24, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expectedSaturdayW17 = ZonedDateTime.of(2026, 4, 25, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
 
         val fake = FakeSuaVezDataSource(initialWeekKey = "2026-W16")
         val scheduler = FakeTaskReminderScheduler()
@@ -1089,13 +1144,13 @@ class SuaVezStateHolderTest {
             state.addWeeklyTask("Lavar banheiro", TaskCategory.LIMPEZA, 5, TaskDeadline.SABADO)
             val w16Id = state.uiState.value.openAssignments.single().id
             state.claimOpenTask(w16Id)
-            assertTrue(scheduler.scheduled.containsKey(w16Id))
+            assertEquals(2, scheduler.forAssignment(w16Id).size)
 
             fake.setAssignmentAssignee(TEST_HOUSE_ID, w16Id, null, null)
-            assertNull(scheduler.scheduled[w16Id])
+            assertTrue(scheduler.forAssignment(w16Id).isEmpty())
 
             state.claimOpenTask(w16Id)
-            assertTrue(scheduler.scheduled.containsKey(w16Id))
+            assertEquals(2, scheduler.forAssignment(w16Id).size)
 
             val w17Task = Assignment(
                 id = "2026-W17_task_t1",
@@ -1112,11 +1167,16 @@ class SuaVezStateHolderTest {
             )
             fake.advanceHouseToWeek(TEST_HOUSE_ID, "2026-W17", listOf(w17Task))
 
-            assertNull(scheduler.scheduled[w16Id])
-            assertTrue(w16Id in scheduler.cancelCalls)
+            assertTrue(scheduler.forAssignment(w16Id).isEmpty())
+            assertTrue((w16Id to ReminderMilestone.BEFORE_24H) in scheduler.cancelCalls)
+            assertTrue((w16Id to ReminderMilestone.BEFORE_1H) in scheduler.cancelCalls)
             assertEquals(
-                ScheduledReminder(w17Task.id, "Passar pano", expectedFridayW17),
-                scheduler.scheduled[w17Task.id],
+                ScheduledReminder(w17Task.id, ReminderMilestone.BEFORE_24H, "Passar pano", expectedFridayW17),
+                scheduler.scheduled[w17Task.id to ReminderMilestone.BEFORE_24H],
+            )
+            assertEquals(
+                ScheduledReminder(w17Task.id, ReminderMilestone.BEFORE_1H, "Passar pano", expectedSaturdayW17),
+                scheduler.scheduled[w17Task.id to ReminderMilestone.BEFORE_1H],
             )
         } finally {
             testScope.cancel()
@@ -1145,7 +1205,7 @@ class SuaVezStateHolderTest {
             memberState.addWeeklyTask("Limpar fogão", TaskCategory.LIMPEZA, 5, TaskDeadline.SABADO)
             val id = memberState.uiState.value.openAssignments.single().id
             memberState.claimOpenTask(id)
-            assertEquals(1, schedulerMember.scheduled.size)
+            assertEquals(2, schedulerMember.scheduled.size)
 
             memberState.triggerTestNotification()
             assertEquals(listOf("Limpar fogão"), schedulerMember.immediateTestTitles)
@@ -1185,7 +1245,7 @@ class SuaVezStateHolderTest {
             adminState.addWeeklyTask("Lavar banheiro", TaskCategory.LIMPEZA, 5, TaskDeadline.SABADO)
             val id = adminState.uiState.value.openAssignments.single().id
             adminState.claimOpenTask(id)
-            assertEquals(1, schedulerAdmin.scheduled.size)
+            assertEquals(2, schedulerAdmin.scheduled.size)
 
             val callsBeforeTransfer = schedulerAdmin.cancelAllCalls
             adminState.transferAdminAndLeave(MEMBER_UID)
@@ -1207,6 +1267,7 @@ class SuaVezStateHolderTest {
         val timeZone = TimeZone.getTimeZone(zoneId)
         val mondayW16 = ZonedDateTime.of(2026, 4, 13, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
         val expectedFridayW16 = ZonedDateTime.of(2026, 4, 17, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expectedSaturdayW16 = ZonedDateTime.of(2026, 4, 18, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
 
         val fake = FakeSuaVezDataSource(initialActiveUid = ADMIN_UID, initialWeekKey = "2026-W16")
         val activeTask = fake.addWeeklyTask(
@@ -1221,7 +1282,8 @@ class SuaVezStateHolderTest {
         fake.setAssignmentAssignee(TEST_HOUSE_ID, activeTask.id, ADMIN_UID, "Admin Teste")
 
         val scheduler = FakeTaskReminderScheduler().apply {
-            scheduled["stale_w15_task"] = ScheduledReminder("stale_w15_task", "Antiga", mondayW16 + 1_000L)
+            scheduled["stale_w15_task" to ReminderMilestone.BEFORE_24H] =
+                ScheduledReminder("stale_w15_task", ReminderMilestone.BEFORE_24H, "Antiga", mondayW16 + 1_000L)
         }
         val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val state = SuaVezStateHolder(
@@ -1234,12 +1296,94 @@ class SuaVezStateHolderTest {
         try {
             state.restoreSession()
 
-            assertNull(scheduler.scheduled["stale_w15_task"])
+            assertNull(scheduler.scheduled["stale_w15_task" to ReminderMilestone.BEFORE_24H])
             assertEquals(1, scheduler.cancelAllCalls)
             assertEquals(
-                mapOf(activeTask.id to ScheduledReminder(activeTask.id, "Lavar banheiro", expectedFridayW16)),
+                mapOf(
+                    (activeTask.id to ReminderMilestone.BEFORE_24H) to
+                        ScheduledReminder(activeTask.id, ReminderMilestone.BEFORE_24H, "Lavar banheiro", expectedFridayW16),
+                    (activeTask.id to ReminderMilestone.BEFORE_1H) to
+                        ScheduledReminder(activeTask.id, ReminderMilestone.BEFORE_1H, "Lavar banheiro", expectedSaturdayW16),
+                ),
                 scheduler.scheduled,
             )
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun scheduledDateAndTimeReconciles24hAnd1hAndUpdatesOnEdit() = runBlocking {
+        val zoneId = ZoneId.of("America/Recife")
+        val timeZone = TimeZone.getTimeZone(zoneId)
+        val mondayW46 = ZonedDateTime.of(2026, 11, 9, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expected24h = ZonedDateTime.of(2026, 11, 10, 19, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expected1h = ZonedDateTime.of(2026, 11, 11, 18, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val updated24h = ZonedDateTime.of(2026, 11, 11, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val updated1h = ZonedDateTime.of(2026, 11, 12, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+
+        val fake = FakeSuaVezDataSource(initialWeekKey = "2026-W46")
+        val scheduler = FakeTaskReminderScheduler()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val state = SuaVezStateHolder(
+            dataSource = fake,
+            scope = testScope,
+            reminderScheduler = scheduler,
+            nowProvider = { mondayW46 },
+            timeZoneProvider = { timeZone },
+        )
+        try {
+            state.signInWithGoogleIdToken(ADMIN_TOKEN)
+            state.addWeeklyTask(
+                title = "Tirar lixo",
+                category = TaskCategory.LIMPEZA,
+                points = 2,
+                deadline = TaskDeadline.SEM_PRAZO,
+                dataAgendada = "2026-11-11",
+                horario = "19:00",
+            )
+            val id = state.uiState.value.openAssignments.single().id
+            state.claimOpenTask(id)
+
+            assertEquals(
+                ScheduledReminder(id, ReminderMilestone.BEFORE_24H, "Tirar lixo", expected24h, "19:00"),
+                scheduler.scheduled[id to ReminderMilestone.BEFORE_24H],
+            )
+            assertEquals(
+                ScheduledReminder(id, ReminderMilestone.BEFORE_1H, "Tirar lixo", expected1h, "19:00"),
+                scheduler.scheduled[id to ReminderMilestone.BEFORE_1H],
+            )
+
+            // Editar para dia seguinte sem horário -> usa 09:00 padrão
+            state.updateWeeklyAssignment(
+                assignmentId = id,
+                title = "Tirar lixo",
+                category = TaskCategory.LIMPEZA,
+                points = 2,
+                deadline = TaskDeadline.SEM_PRAZO,
+                dataAgendada = "2026-11-12",
+                horario = null,
+            )
+            assertEquals(
+                ScheduledReminder(id, ReminderMilestone.BEFORE_24H, "Tirar lixo", updated24h, null),
+                scheduler.scheduled[id to ReminderMilestone.BEFORE_24H],
+            )
+            assertEquals(
+                ScheduledReminder(id, ReminderMilestone.BEFORE_1H, "Tirar lixo", updated1h, null),
+                scheduler.scheduled[id to ReminderMilestone.BEFORE_1H],
+            )
+
+            // Remover data e deixar SEM_PRAZO -> cancela ambos
+            state.updateWeeklyAssignment(
+                assignmentId = id,
+                title = "Tirar lixo",
+                category = TaskCategory.LIMPEZA,
+                points = 2,
+                deadline = TaskDeadline.SEM_PRAZO,
+                dataAgendada = null,
+                horario = null,
+            )
+            assertTrue(scheduler.forAssignment(id).isEmpty())
         } finally {
             testScope.cancel()
         }
@@ -1328,21 +1472,30 @@ class SuaVezStateHolderTest {
 }
 
 private class FakeTaskReminderScheduler : TaskReminderScheduler {
-    val scheduled = linkedMapOf<String, ScheduledReminder>()
+    val scheduled = linkedMapOf<Pair<String, ReminderMilestone>, ScheduledReminder>()
     val scheduleCalls = mutableListOf<ScheduledReminder>()
-    val cancelCalls = mutableListOf<String>()
+    val cancelCalls = mutableListOf<Pair<String, ReminderMilestone>>()
     var cancelAllCalls: Int = 0
     val immediateTestTitles = mutableListOf<String>()
 
-    override fun scheduleOrReplace(assignmentId: String, taskTitle: String, triggerAtMillis: Long) {
-        val reminder = ScheduledReminder(assignmentId, taskTitle, triggerAtMillis)
-        scheduled[assignmentId] = reminder
+    fun forAssignment(assignmentId: String): List<ScheduledReminder> =
+        scheduled.values.filter { it.assignmentId == assignmentId }
+
+    override fun scheduleOrReplace(
+        assignmentId: String,
+        milestone: ReminderMilestone,
+        taskTitle: String,
+        triggerAtMillis: Long,
+        scheduledTime: String?,
+    ) {
+        val reminder = ScheduledReminder(assignmentId, milestone, taskTitle, triggerAtMillis, scheduledTime)
+        scheduled[assignmentId to milestone] = reminder
         scheduleCalls += reminder
     }
 
-    override fun cancel(assignmentId: String) {
-        scheduled.remove(assignmentId)
-        cancelCalls += assignmentId
+    override fun cancel(assignmentId: String, milestone: ReminderMilestone) {
+        scheduled.remove(assignmentId to milestone)
+        cancelCalls += assignmentId to milestone
     }
 
     override fun cancelAll() {

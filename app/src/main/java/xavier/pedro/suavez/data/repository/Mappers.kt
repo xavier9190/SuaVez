@@ -10,6 +10,7 @@ import xavier.pedro.suavez.data.model.PreferenceLevel
 import xavier.pedro.suavez.data.model.Task
 import xavier.pedro.suavez.data.model.TaskWeightLevel
 import xavier.pedro.suavez.data.model.User
+import xavier.pedro.suavez.notifications.ReminderMilestone
 import xavier.pedro.suavez.ui.state.TaskCategory
 import xavier.pedro.suavez.ui.state.TaskDeadline
 import xavier.pedro.suavez.ui.state.TaskFrequency
@@ -25,11 +26,18 @@ import java.util.GregorianCalendar
 import java.util.Locale
 import java.util.TimeZone
 
+data class ComputedReminder(
+    val milestone: ReminderMilestone,
+    val triggerAtMillis: Long,
+    val scheduledTime: String? = null,
+)
+
 object DateCycleUtils {
 
     private const val REMINDER_HOUR = 9
     private val ISO_WEEK_KEY_REGEX = Regex("^(\\d{4})-W(\\d{1,2})$", RegexOption.IGNORE_CASE)
     private val DATE_KEY_REGEX = Regex("^(\\d{4})-(\\d{2})-(\\d{2})$")
+    private val TIME_KEY_REGEX = Regex("^([01]?\\d|2[0-3]):([0-5]\\d)$")
     private val WEEKDAY_SHORT_PT = mapOf(
         Calendar.SUNDAY to "Dom",
         Calendar.MONDAY to "Seg",
@@ -246,45 +254,72 @@ object DateCycleUtils {
         return deadline?.metaText ?: "sem prazo"
     }
 
+    private fun parseHourMinute(rawTime: String?): Pair<Int, Int>? {
+        val clean = rawTime?.trim() ?: return null
+        val match = TIME_KEY_REGEX.matchEntire(clean) ?: return null
+        val hour = match.groupValues[1].toIntOrNull() ?: return null
+        val minute = match.groupValues[2].toIntOrNull() ?: return null
+        return hour to minute
+    }
+
     /**
-     * Calcula o instante (epoch millis) do lembrete fixo às 09:00 da véspera do prazo:
-     * - [TaskDeadline.SABADO] -> sexta-feira da semana ISO às 09:00
-     * - [TaskDeadline.DOMINGO] -> sábado da semana ISO às 09:00
-     * - [TaskDeadline.HOJE], [TaskDeadline.SEM_PRAZO], nulo, chave inválida ou marco <= [nowMillis] -> `null`
+     * Calcula os marcos futuros de lembrete (`24h` e `1h` antes do prazo):
+     * - Com [dataAgendada] (`YYYY-MM-DD`): usa [horario] (`HH:mm`) ou padrão `09:00`.
+     * - Sem [dataAgendada] (legado): [TaskDeadline.SABADO] / [TaskDeadline.DOMINGO] na [semanaKey] às `09:00`.
+     * - [TaskDeadline.HOJE] (sem data), [TaskDeadline.SEM_PRAZO], nulo, data/chave inválida ou marco <= [nowMillis] são omitidos.
      */
-    fun computeReminderTriggerAtMillis(
+    fun computeReminderTriggers(
+        dataAgendada: String?,
+        horario: String?,
         semanaKey: String?,
         deadline: TaskDeadline?,
         nowMillis: Long = System.currentTimeMillis(),
         timeZone: TimeZone = TimeZone.getDefault(),
-    ): Long? {
-        if (semanaKey.isNullOrBlank()) return null
-        val targetDayOfWeek = when (deadline) {
-            TaskDeadline.SABADO -> Calendar.FRIDAY
-            TaskDeadline.DOMINGO -> Calendar.SATURDAY
-            TaskDeadline.HOJE, TaskDeadline.SEM_PRAZO, null -> return null
+    ): List<ComputedReminder> {
+        val isExplicitDate = !dataAgendada.isNullOrBlank()
+        val (targetDateKey, parsedTime) = if (isExplicitDate) {
+            if (deadline == TaskDeadline.SEM_PRAZO) return emptyList()
+            dataAgendada!! to parseHourMinute(horario)
+        } else {
+            val dayIndex = when (deadline) {
+                TaskDeadline.SABADO -> 5
+                TaskDeadline.DOMINGO -> 6
+                TaskDeadline.HOJE, TaskDeadline.SEM_PRAZO, null -> return emptyList()
+            }
+            val legacyDateKey = semanaKey?.let { datesOfIsoWeek(it).getOrNull(dayIndex) } ?: return emptyList()
+            legacyDateKey to null
         }
 
-        val match = ISO_WEEK_KEY_REGEX.matchEntire(semanaKey.trim()) ?: return null
-        val isoYear = match.groupValues[1].toIntOrNull() ?: return null
-        val isoWeek = match.groupValues[2].toIntOrNull()?.takeIf { it in 1..53 } ?: return null
+        val parsedDate = parseCalendarDate(targetDateKey) ?: return emptyList()
+        val hour = parsedTime?.first ?: REMINDER_HOUR
+        val minute = parsedTime?.second ?: 0
+        val scheduledTime = parsedTime?.let { String.format(Locale.US, "%02d:%02d", it.first, it.second) }
 
-        val cal = GregorianCalendar(timeZone, Locale.US).apply {
-            firstDayOfWeek = Calendar.MONDAY
-            minimalDaysInFirstWeek = 4
+        val deadlineMillis = GregorianCalendar(timeZone, Locale.US).apply {
             clear()
-            setWeekDate(isoYear, isoWeek, targetDayOfWeek)
-        }
-        if (cal.weekYear != isoYear || cal.get(Calendar.WEEK_OF_YEAR) != isoWeek) {
-            return null
-        }
-        cal.set(Calendar.HOUR_OF_DAY, REMINDER_HOUR)
-        cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0)
-        cal.set(Calendar.MILLISECOND, 0)
+            set(
+                parsedDate.get(Calendar.YEAR),
+                parsedDate.get(Calendar.MONTH),
+                parsedDate.get(Calendar.DAY_OF_MONTH),
+                hour,
+                minute,
+                0,
+            )
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
 
-        val triggerAtMillis = cal.timeInMillis
-        return triggerAtMillis.takeIf { it > nowMillis }
+        return ReminderMilestone.entries.mapNotNull { milestone ->
+            val triggerAtMillis = deadlineMillis - milestone.offsetMillis
+            if (triggerAtMillis > nowMillis) {
+                ComputedReminder(
+                    milestone = milestone,
+                    triggerAtMillis = triggerAtMillis,
+                    scheduledTime = scheduledTime,
+                )
+            } else {
+                null
+            }
+        }
     }
 }
 
