@@ -68,7 +68,9 @@
             android:layout_marginEnd="4dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/cd_open_tasks_edit"
-            android:src="@android:drawable/ic_menu_edit"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_pencil"
             android:visibility="gone"
             app:tint="@color/tinta_suave" />
 
