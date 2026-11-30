@@ -34,11 +34,16 @@ class TaskDeadlineReminderWorker(
             return Result.success()
         }
 
+        val milestone = inputData.getString(TaskDeadlineNotifications.KEY_MILESTONE)
+            ?.let { raw -> runCatching { ReminderMilestone.valueOf(raw) }.getOrNull() }
+            ?: ReminderMilestone.BEFORE_24H
+        val scheduledTime = inputData.getString(TaskDeadlineNotifications.KEY_SCHEDULED_TIME)
+
         val assignmentId = inputData.getString(TaskDeadlineNotifications.KEY_ASSIGNMENT_ID).orEmpty()
         val notificationId = if (assignmentId.isBlank()) {
             TaskDeadlineNotifications.TEST_NOTIFICATION_ID
         } else {
-            TaskDeadlineNotifications.notificationIdFor(assignmentId)
+            TaskDeadlineNotifications.notificationIdFor(assignmentId, milestone)
         }
 
         val launchIntent = Intent(applicationContext, LoginActivity::class.java).apply {
@@ -51,7 +56,7 @@ class TaskDeadlineReminderWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val body = TaskDeadlineNotifications.notificationBody(taskTitle)
+        val body = TaskDeadlineNotifications.notificationBody(milestone, taskTitle, scheduledTime)
         val notification = NotificationCompat.Builder(applicationContext, TaskDeadlineNotifications.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_suavez_mark)
             .setContentTitle(applicationContext.getString(R.string.notification_deadline_title))

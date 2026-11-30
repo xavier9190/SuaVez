@@ -66,14 +66,14 @@ Uma casa com 3 moradores e tarefas da semana que somam 30 pontos tem cota de 10 
 
 ## 5. Regras do sistema
 
-**Tarefas.** Toda tarefa tem título, peso em pontos e categoria: limpeza, compras ou contas.
+**Tarefas.** Toda tarefa tem título, peso em pontos, categoria (limpeza, compras, contas ou outras) e agendamento flexível (dias específicos da semana, repetição a cada X semanas/meses ou data/horário no calendário). Quando uma tarefa recorrente ocorre em vários dias da semana, cada ocorrência gera uma instância independente.
 
 **Preferências.** Três níveis por tarefa: Odeio, Tanto faz e Gosto.
 
-**Cota semanal.** A cota é a soma dos pesos de todas as tarefas da semana dividida pelo número de moradores:
+**Cota semanal.** A cota é a soma dos pesos de todas as ocorrências previstas na semana dividida pelo número de moradores:
 
 ```
-cota = soma(pesos das tarefas da semana) / numero_de_moradores
+cota = soma(peso_da_tarefa * ocorrencias_na_semana) / numero_de_moradores
 ```
 
 A divisão exata é rara, por isso a meta é chegar perto da cota. A tolerância é de ±10% da cota (arredondada para o inteiro mais próximo). Exemplo: com cota 10, a faixa aceita é de 9 a 11 pontos.
@@ -116,7 +116,7 @@ Distribuir as tarefas pesadas primeiro e deixar as leves para o ajuste final é 
 | Placar mensal | Pontos do mês por morador | Essencial |
 | Gráfico do placar | Barras com a contribuição de cada morador | Desejável |
 | Regras de segurança | Acesso aos dados restrito aos moradores da casa | Desejável |
-| Lembretes | Notificação de tarefas pendentes | Futuro |
+| Lembretes | Notificações duplas de prazo (24h e 1h antes do horário agendado) | Desejável |
 | Histórico | Consulta a semanas e meses anteriores | Futuro |
 | Confirmação de conclusão | Outro morador confirma que a tarefa foi feita | Futuro |
 | Troca de tarefas | Moradores trocam tarefas entre si | Futuro |

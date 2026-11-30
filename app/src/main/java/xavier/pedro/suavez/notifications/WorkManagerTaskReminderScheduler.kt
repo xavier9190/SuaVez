@@ -18,21 +18,25 @@ class WorkManagerTaskReminderScheduler(
 
     override fun scheduleOrReplace(
         assignmentId: String,
+        milestone: ReminderMilestone,
         taskTitle: String,
         triggerAtMillis: Long,
+        scheduledTime: String?,
     ) {
         val delayMillis = (triggerAtMillis - nowProvider()).coerceAtLeast(0L)
         enqueueReminderWork(
-            uniqueWorkName = TaskDeadlineNotifications.uniqueWorkName(assignmentId),
+            uniqueWorkName = TaskDeadlineNotifications.uniqueWorkName(assignmentId, milestone),
             assignmentId = assignmentId,
+            milestone = milestone,
             taskTitle = taskTitle,
+            scheduledTime = scheduledTime,
             delayMillis = delayMillis,
             tag = TaskDeadlineNotifications.WORK_TAG,
         )
     }
 
-    override fun cancel(assignmentId: String) {
-        workManager.cancelUniqueWork(TaskDeadlineNotifications.uniqueWorkName(assignmentId))
+    override fun cancel(assignmentId: String, milestone: ReminderMilestone) {
+        workManager.cancelUniqueWork(TaskDeadlineNotifications.uniqueWorkName(assignmentId, milestone))
     }
 
     override fun cancelAll() {
@@ -43,7 +47,9 @@ class WorkManagerTaskReminderScheduler(
         enqueueReminderWork(
             uniqueWorkName = TaskDeadlineNotifications.TEST_WORK_NAME,
             assignmentId = null,
+            milestone = ReminderMilestone.BEFORE_24H,
             taskTitle = taskTitle,
+            scheduledTime = null,
             delayMillis = 0L,
             tag = TaskDeadlineNotifications.TEST_WORK_TAG,
         )
@@ -52,7 +58,9 @@ class WorkManagerTaskReminderScheduler(
     private fun enqueueReminderWork(
         uniqueWorkName: String,
         assignmentId: String?,
+        milestone: ReminderMilestone,
         taskTitle: String,
+        scheduledTime: String?,
         delayMillis: Long,
         tag: String,
     ) {
@@ -61,6 +69,8 @@ class WorkManagerTaskReminderScheduler(
                 workDataOf(
                     TaskDeadlineNotifications.KEY_ASSIGNMENT_ID to assignmentId,
                     TaskDeadlineNotifications.KEY_TASK_TITLE to taskTitle,
+                    TaskDeadlineNotifications.KEY_MILESTONE to milestone.name,
+                    TaskDeadlineNotifications.KEY_SCHEDULED_TIME to scheduledTime,
                 ),
             )
             .addTag(tag)

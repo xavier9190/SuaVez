@@ -302,9 +302,9 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Frequência * -->
+        <!-- Agendamento Modo Única (Data + Horário opcional + Toggle Sem prazo) -->
         <LinearLayout
-            android:id="@+id/layout_section_frequency"
+            android:id="@+id/layout_section_unique_schedule"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
@@ -312,89 +312,143 @@
             android:visibility="gone">
 
             <TextView
-                android:id="@+id/tv_label_frequency"
+                android:id="@+id/tv_label_unique_schedule"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-medium"
-                android:text="@string/label_activity_frequency"
+                android:text="@string/label_activity_schedule"
                 android:textColor="@color/tinta"
                 android:textSize="14sp" />
 
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/cg_frequency"
-                android:layout_width="match_parent"
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chip_no_deadline"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                app:chipSpacingHorizontal="8dp"
-                app:chipSpacingVertical="8dp">
+                android:checkable="false"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/option_no_deadline"
+                android:textSize="13sp"
+                app:checkedIconVisible="false"
+                app:chipCornerRadius="999dp"
+                app:chipMinHeight="40dp"
+                app:chipStrokeWidth="1.5dp"
+                app:ensureMinTouchTargetSize="false" />
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_freq_diaria"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checkable="false"
-                    android:fontFamily="sans-serif-medium"
-                    android:textSize="13sp"
-                    app:checkedIconVisible="false"
-                    app:chipCornerRadius="999dp"
-                    app:chipMinHeight="40dp"
-                    app:chipStrokeWidth="1.5dp"
-                    app:ensureMinTouchTargetSize="false" />
+            <LinearLayout
+                android:id="@+id/layout_unique_pickers"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical">
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_freq_semanal"
-                    android:layout_width="wrap_content"
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/row_unique_date"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:checkable="false"
-                    android:fontFamily="sans-serif-medium"
-                    android:textSize="13sp"
-                    app:checkedIconVisible="false"
-                    app:chipCornerRadius="999dp"
-                    app:chipMinHeight="40dp"
-                    app:chipStrokeWidth="1.5dp"
-                    app:ensureMinTouchTargetSize="false" />
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:cardBackgroundColor="@color/superficie"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/linha"
+                    app:strokeWidth="1.5dp">
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_freq_quinzenal"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checkable="false"
-                    android:fontFamily="sans-serif-medium"
-                    android:textSize="13sp"
-                    app:checkedIconVisible="false"
-                    app:chipCornerRadius="999dp"
-                    app:chipMinHeight="40dp"
-                    app:chipStrokeWidth="1.5dp"
-                    app:ensureMinTouchTargetSize="false" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp">
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_freq_mensal"
-                    android:layout_width="wrap_content"
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_calendar"
+                            app:tint="@color/verde_casa" />
+
+                        <TextView
+                            android:id="@+id/tv_unique_date_value"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/hint_select_date"
+                            android:textColor="@color/tinta_suave"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/row_unique_time"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:checkable="false"
-                    android:fontFamily="sans-serif-medium"
-                    android:textSize="13sp"
-                    app:checkedIconVisible="false"
-                    app:chipCornerRadius="999dp"
-                    app:chipMinHeight="40dp"
-                    app:chipStrokeWidth="1.5dp"
-                    app:ensureMinTouchTargetSize="false" />
-            </com.google.android.material.chip.ChipGroup>
+                    android:layout_marginTop="8dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:cardBackgroundColor="@color/superficie"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/linha"
+                    app:strokeWidth="1.5dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="6dp">
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_clock"
+                            app:tint="@color/verde_casa" />
+
+                        <TextView
+                            android:id="@+id/tv_unique_time_value"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:layout_weight="1"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/hint_select_time_optional"
+                            android:textColor="@color/tinta_suave"
+                            android:textSize="14sp" />
+
+                        <ImageButton
+                            android:id="@+id/btn_clear_unique_time"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/cd_clear_time"
+                            android:padding="8dp"
+                            android:src="@drawable/ic_close"
+                            android:visibility="gone"
+                            app:tint="@color/tinta_suave" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
 
             <TextView
-                android:id="@+id/tv_error_frequency"
+                android:id="@+id/tv_error_unique_date"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="@string/error_activity_frequency"
+                android:text="@string/error_activity_schedule_date"
                 android:textColor="@color/pref_odeio_texto"
                 android:textSize="12sp"
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Abrir atividade na semana atual? * -->
+        <!-- Agendamento Modo Recorrente (Relógio do Google + Personalizado) -->
         <LinearLayout
-            android:id="@+id/layout_section_open_now"
+            android:id="@+id/layout_section_recurring_schedule"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
@@ -402,149 +456,223 @@
             android:visibility="gone">
 
             <TextView
-                android:id="@+id/tv_label_open_now"
+                android:id="@+id/tv_label_recurring_days"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-medium"
-                android:text="@string/label_activity_open_now"
+                android:text="@string/label_activity_recurring_days"
                 android:textColor="@color/tinta"
                 android:textSize="14sp" />
 
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/cg_open_now"
+            <LinearLayout
+                android:id="@+id/ll_weekday_circles"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                app:chipSpacingHorizontal="8dp"
-                app:chipSpacingVertical="8dp">
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_open_now_yes"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checkable="false"
+                <TextView
+                    android:id="@+id/btn_day_sun"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_day_sunday"
+                    android:focusable="true"
                     android:fontFamily="sans-serif-medium"
-                    android:text="@string/option_open_now_yes"
-                    android:textSize="13sp"
-                    app:checkedIconVisible="false"
-                    app:chipCornerRadius="999dp"
-                    app:chipMinHeight="40dp"
-                    app:chipStrokeWidth="1.5dp"
-                    app:ensureMinTouchTargetSize="false" />
+                    android:gravity="center"
+                    android:text="D"
+                    android:textSize="13sp" />
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_open_now_no"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checkable="false"
+                <TextView
+                    android:id="@+id/btn_day_mon"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_day_monday"
+                    android:focusable="true"
                     android:fontFamily="sans-serif-medium"
-                    android:text="@string/option_open_now_no"
-                    android:textSize="13sp"
-                    app:checkedIconVisible="false"
-                    app:chipCornerRadius="999dp"
-                    app:chipMinHeight="40dp"
-                    app:chipStrokeWidth="1.5dp"
-                    app:ensureMinTouchTargetSize="false" />
-            </com.google.android.material.chip.ChipGroup>
+                    android:gravity="center"
+                    android:text="S"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btn_day_tue"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_day_tuesday"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="T"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btn_day_wed"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_day_wednesday"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="Q"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btn_day_thu"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_day_thursday"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="Q"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btn_day_fri"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_day_friday"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="S"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btn_day_sat"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_day_saturday"
+                    android:focusable="true"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="S"
+                    android:textSize="13sp" />
+            </LinearLayout>
 
             <TextView
-                android:id="@+id/tv_error_open_now"
+                android:id="@+id/tv_error_recurring_schedule"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="@string/error_activity_open_now"
+                android:text="@string/error_activity_recurring_days"
                 android:textColor="@color/pref_odeio_texto"
                 android:textSize="12sp"
                 android:visibility="gone" />
-        </LinearLayout>
 
-        <!-- Prazo * -->
-        <LinearLayout
-            android:id="@+id/layout_section_deadline"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:orientation="vertical"
-            android:visibility="gone">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/row_recurring_time"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:cardBackgroundColor="@color/superficie"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/linha"
+                    app:strokeWidth="1.5dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="4dp">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_clock"
+                            app:tint="@color/verde_casa" />
+
+                        <TextView
+                            android:id="@+id/tv_recurring_time_value"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:fontFamily="sans-serif-medium"
+                            android:maxLines="1"
+                            android:text="@string/hint_select_time_optional"
+                            android:textColor="@color/tinta_suave"
+                            android:textSize="13sp" />
+
+                        <ImageButton
+                            android:id="@+id/btn_clear_recurring_time"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/cd_clear_time"
+                            android:padding="6dp"
+                            android:src="@drawable/ic_close"
+                            android:visibility="gone"
+                            app:tint="@color/tinta_suave" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_custom_recurrence"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checkable="false"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/action_custom_recurrence"
+                    android:textSize="13sp"
+                    app:checkedIconVisible="false"
+                    app:chipCornerRadius="999dp"
+                    app:chipIcon="@drawable/ic_repeat"
+                    app:chipIconSize="16dp"
+                    app:chipIconTint="@color/verde_casa"
+                    app:chipMinHeight="44dp"
+                    app:chipStrokeWidth="1.5dp"
+                    app:ensureMinTouchTargetSize="false" />
+            </LinearLayout>
 
             <TextView
-                android:id="@+id/tv_label_deadline"
-                android:layout_width="wrap_content"
+                android:id="@+id/tv_recurring_summary"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_banner_mist"
                 android:fontFamily="sans-serif-medium"
-                android:text="@string/label_activity_deadline"
-                android:textColor="@color/tinta"
-                android:textSize="14sp" />
-
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/cg_deadline"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                app:chipSpacingHorizontal="8dp"
-                app:chipSpacingVertical="8dp">
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_deadline_hoje"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checkable="false"
-                    android:fontFamily="sans-serif-medium"
-                    android:textSize="13sp"
-                    app:checkedIconVisible="false"
-                    app:chipCornerRadius="999dp"
-                    app:chipMinHeight="40dp"
-                    app:chipStrokeWidth="1.5dp"
-                    app:ensureMinTouchTargetSize="false" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_deadline_sabado"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checkable="false"
-                    android:fontFamily="sans-serif-medium"
-                    android:textSize="13sp"
-                    app:checkedIconVisible="false"
-                    app:chipCornerRadius="999dp"
-                    app:chipMinHeight="40dp"
-                    app:chipStrokeWidth="1.5dp"
-                    app:ensureMinTouchTargetSize="false" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_deadline_domingo"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checkable="false"
-                    android:fontFamily="sans-serif-medium"
-                    android:textSize="13sp"
-                    app:checkedIconVisible="false"
-                    app:chipCornerRadius="999dp"
-                    app:chipMinHeight="40dp"
-                    app:chipStrokeWidth="1.5dp"
-                    app:ensureMinTouchTargetSize="false" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chip_deadline_sem_prazo"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checkable="false"
-                    android:fontFamily="sans-serif-medium"
-                    android:textSize="13sp"
-                    app:checkedIconVisible="false"
-                    app:chipCornerRadius="999dp"
-                    app:chipMinHeight="40dp"
-                    app:chipStrokeWidth="1.5dp"
-                    app:ensureMinTouchTargetSize="false" />
-            </com.google.android.material.chip.ChipGroup>
-
-            <TextView
-                android:id="@+id/tv_error_deadline"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="@string/error_activity_deadline"
-                android:textColor="@color/pref_odeio_texto"
-                android:textSize="12sp"
+                android:paddingStart="12dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="8dp"
+                android:textColor="@color/verde_fundo"
+                android:textSize="13sp"
                 android:visibility="gone" />
         </LinearLayout>
 
