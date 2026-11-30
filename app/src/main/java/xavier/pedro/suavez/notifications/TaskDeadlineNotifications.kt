@@ -17,15 +17,31 @@ object TaskDeadlineNotifications {
     const val TEST_WORK_NAME = "task_deadline_test"
     const val KEY_ASSIGNMENT_ID = "assignment_id"
     const val KEY_TASK_TITLE = "task_title"
+    const val KEY_MILESTONE = "reminder_milestone"
+    const val KEY_SCHEDULED_TIME = "scheduled_time"
     const val TEST_NOTIFICATION_ID = 9001
 
-    fun uniqueWorkName(assignmentId: String): String = "task_deadline_$assignmentId"
+    fun uniqueWorkName(assignmentId: String, milestone: ReminderMilestone): String =
+        "task_deadline_${assignmentId}_${milestone.workSuffix}"
 
-    fun notificationBody(taskTitle: String): String =
-        "Falta 1 dia para o prazo de $taskTitle acabar"
+    fun notificationBody(
+        milestone: ReminderMilestone,
+        taskTitle: String,
+        scheduledTime: String? = null,
+    ): String = when (milestone) {
+        ReminderMilestone.BEFORE_24H -> {
+            val cleanTime = scheduledTime?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanTime != null) {
+                "Falta 1 dia para o prazo de $taskTitle ($cleanTime) acabar!"
+            } else {
+                "Falta 1 dia para o prazo de $taskTitle acabar!"
+            }
+        }
+        ReminderMilestone.BEFORE_1H -> "Sua tarefa $taskTitle vence em 1 hora!"
+    }
 
-    fun notificationIdFor(assignmentId: String): Int {
-        val raw = assignmentId.hashCode() and 0x7FFFFFFF
+    fun notificationIdFor(assignmentId: String, milestone: ReminderMilestone): Int {
+        val raw = "${assignmentId}_${milestone.workSuffix}".hashCode() and 0x7FFFFFFF
         return if (raw == TEST_NOTIFICATION_ID) raw + 1 else raw
     }
 

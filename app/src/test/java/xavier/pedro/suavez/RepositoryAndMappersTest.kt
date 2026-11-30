@@ -16,8 +16,11 @@ import xavier.pedro.suavez.data.model.Task
 import xavier.pedro.suavez.data.model.TaskWeightLevel
 import xavier.pedro.suavez.data.model.User
 import xavier.pedro.suavez.data.repository.AssignmentRepository
+import xavier.pedro.suavez.data.repository.ComputedReminder
 import xavier.pedro.suavez.data.repository.DateCycleUtils
 import xavier.pedro.suavez.data.repository.HouseRepository
+import xavier.pedro.suavez.notifications.ReminderMilestone
+import xavier.pedro.suavez.notifications.TaskDeadlineNotifications
 import xavier.pedro.suavez.data.repository.toDefaultCategoryModel
 import xavier.pedro.suavez.data.repository.toFirestoreAssignment
 import xavier.pedro.suavez.data.repository.toFirestoreMember
@@ -360,23 +363,34 @@ class RepositoryAndMappersTest {
     }
 
     @Test
-    fun computeReminderTriggerAtMillisCalculatesFridayAndSaturdayMorning() {
+    fun computeReminderTriggersCalculatesLegacyFridayAndSaturdayMilestones() {
         val zoneId = ZoneId.of("America/Recife")
         val timeZone = TimeZone.getTimeZone(zoneId)
         val mondayMorning = ZonedDateTime.of(2026, 4, 13, 8, 0, 0, 0, zoneId)
             .toInstant()
             .toEpochMilli()
 
-        val expectedFriday = ZonedDateTime.of(2026, 4, 17, 9, 0, 0, 0, zoneId)
+        val expectedFriday9am = ZonedDateTime.of(2026, 4, 17, 9, 0, 0, 0, zoneId)
             .toInstant()
             .toEpochMilli()
-        val expectedSaturday = ZonedDateTime.of(2026, 4, 18, 9, 0, 0, 0, zoneId)
+        val expectedSaturday8am = ZonedDateTime.of(2026, 4, 18, 8, 0, 0, 0, zoneId)
+            .toInstant()
+            .toEpochMilli()
+        val expectedSaturday9am = ZonedDateTime.of(2026, 4, 18, 9, 0, 0, 0, zoneId)
+            .toInstant()
+            .toEpochMilli()
+        val expectedSunday8am = ZonedDateTime.of(2026, 4, 19, 8, 0, 0, 0, zoneId)
             .toInstant()
             .toEpochMilli()
 
         assertEquals(
-            expectedFriday,
-            DateCycleUtils.computeReminderTriggerAtMillis(
+            listOf(
+                ComputedReminder(ReminderMilestone.BEFORE_24H, expectedFriday9am, null),
+                ComputedReminder(ReminderMilestone.BEFORE_1H, expectedSaturday8am, null),
+            ),
+            DateCycleUtils.computeReminderTriggers(
+                dataAgendada = null,
+                horario = null,
                 semanaKey = "2026-W16",
                 deadline = TaskDeadline.SABADO,
                 nowMillis = mondayMorning,
@@ -384,8 +398,13 @@ class RepositoryAndMappersTest {
             ),
         )
         assertEquals(
-            expectedSaturday,
-            DateCycleUtils.computeReminderTriggerAtMillis(
+            listOf(
+                ComputedReminder(ReminderMilestone.BEFORE_24H, expectedSaturday9am, null),
+                ComputedReminder(ReminderMilestone.BEFORE_1H, expectedSunday8am, null),
+            ),
+            DateCycleUtils.computeReminderTriggers(
+                dataAgendada = null,
+                horario = null,
                 semanaKey = "2026-W16",
                 deadline = TaskDeadline.DOMINGO,
                 nowMillis = mondayMorning,
@@ -395,19 +414,27 @@ class RepositoryAndMappersTest {
     }
 
     @Test
-    fun computeReminderTriggerAtMillisHandlesYearBoundaryAndIneligibleCases() {
+    fun computeReminderTriggersHandlesYearBoundaryAndIneligibleCases() {
         val zoneId = ZoneId.of("America/Recife")
         val timeZone = TimeZone.getTimeZone(zoneId)
         val beforeYearStart = ZonedDateTime.of(2025, 12, 29, 10, 0, 0, 0, zoneId)
             .toInstant()
             .toEpochMilli()
-        val expectedJan2Friday = ZonedDateTime.of(2026, 1, 2, 9, 0, 0, 0, zoneId)
+        val expectedJan2Friday9am = ZonedDateTime.of(2026, 1, 2, 9, 0, 0, 0, zoneId)
+            .toInstant()
+            .toEpochMilli()
+        val expectedJan3Saturday8am = ZonedDateTime.of(2026, 1, 3, 8, 0, 0, 0, zoneId)
             .toInstant()
             .toEpochMilli()
 
         assertEquals(
-            expectedJan2Friday,
-            DateCycleUtils.computeReminderTriggerAtMillis(
+            listOf(
+                ComputedReminder(ReminderMilestone.BEFORE_24H, expectedJan2Friday9am, null),
+                ComputedReminder(ReminderMilestone.BEFORE_1H, expectedJan3Saturday8am, null),
+            ),
+            DateCycleUtils.computeReminderTriggers(
+                dataAgendada = null,
+                horario = null,
                 semanaKey = "2026-W01",
                 deadline = TaskDeadline.SABADO,
                 nowMillis = beforeYearStart,
@@ -417,31 +444,136 @@ class RepositoryAndMappersTest {
 
         val mondayW16 = ZonedDateTime.of(2026, 4, 13, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
         val exactFriday9am = ZonedDateTime.of(2026, 4, 17, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
-        val afterFriday9am = exactFriday9am + 1_000L
+        val exactSaturday8am = ZonedDateTime.of(2026, 4, 18, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
 
-        assertNull(
-            DateCycleUtils.computeReminderTriggerAtMillis("2026-W16", TaskDeadline.HOJE, mondayW16, timeZone),
+        assertTrue(
+            DateCycleUtils.computeReminderTriggers(null, null, "2026-W16", TaskDeadline.HOJE, mondayW16, timeZone).isEmpty(),
         )
-        assertNull(
-            DateCycleUtils.computeReminderTriggerAtMillis("2026-W16", TaskDeadline.SEM_PRAZO, mondayW16, timeZone),
+        assertTrue(
+            DateCycleUtils.computeReminderTriggers(null, null, "2026-W16", TaskDeadline.SEM_PRAZO, mondayW16, timeZone).isEmpty(),
         )
-        assertNull(
-            DateCycleUtils.computeReminderTriggerAtMillis("2026-W16", null, mondayW16, timeZone),
+        assertTrue(
+            DateCycleUtils.computeReminderTriggers(null, null, "2026-W16", null, mondayW16, timeZone).isEmpty(),
         )
-        assertNull(
-            DateCycleUtils.computeReminderTriggerAtMillis("2026-W16", TaskDeadline.SABADO, exactFriday9am, timeZone),
+        assertEquals(
+            listOf(ComputedReminder(ReminderMilestone.BEFORE_1H, exactSaturday8am, null)),
+            DateCycleUtils.computeReminderTriggers(null, null, "2026-W16", TaskDeadline.SABADO, exactFriday9am, timeZone),
         )
-        assertNull(
-            DateCycleUtils.computeReminderTriggerAtMillis("2026-W16", TaskDeadline.SABADO, afterFriday9am, timeZone),
+        assertTrue(
+            DateCycleUtils.computeReminderTriggers(null, null, "2026-W16", TaskDeadline.SABADO, exactSaturday8am, timeZone).isEmpty(),
         )
-        assertNull(
-            DateCycleUtils.computeReminderTriggerAtMillis("", TaskDeadline.SABADO, mondayW16, timeZone),
+        assertTrue(
+            DateCycleUtils.computeReminderTriggers(null, null, "", TaskDeadline.SABADO, mondayW16, timeZone).isEmpty(),
         )
-        assertNull(
-            DateCycleUtils.computeReminderTriggerAtMillis("invalid", TaskDeadline.SABADO, mondayW16, timeZone),
+        assertTrue(
+            DateCycleUtils.computeReminderTriggers(null, null, "invalid", TaskDeadline.SABADO, mondayW16, timeZone).isEmpty(),
         )
-        assertNull(
-            DateCycleUtils.computeReminderTriggerAtMillis("2025-W53", TaskDeadline.SABADO, beforeYearStart, timeZone),
+        assertTrue(
+            DateCycleUtils.computeReminderTriggers(null, null, "2025-W53", TaskDeadline.SABADO, beforeYearStart, timeZone).isEmpty(),
+        )
+        assertTrue(
+            DateCycleUtils.computeReminderTriggers("invalid-date", "19:00", "2026-W16", null, mondayW16, timeZone).isEmpty(),
+        )
+        assertTrue(
+            DateCycleUtils.computeReminderTriggers("2026-04-17", "19:00", "2026-W16", TaskDeadline.SEM_PRAZO, mondayW16, timeZone).isEmpty(),
+        )
+    }
+
+    @Test
+    fun computeReminderTriggersCalculates24hAnd1hForScheduledDateAndTime() {
+        val zoneId = ZoneId.of("America/Recife")
+        val timeZone = TimeZone.getTimeZone(zoneId)
+        val monday = ZonedDateTime.of(2026, 11, 9, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+
+        val expected24hWithTime = ZonedDateTime.of(2026, 11, 10, 19, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expected1hWithTime = ZonedDateTime.of(2026, 11, 11, 18, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+
+        assertEquals(
+            listOf(
+                ComputedReminder(ReminderMilestone.BEFORE_24H, expected24hWithTime, "19:00"),
+                ComputedReminder(ReminderMilestone.BEFORE_1H, expected1hWithTime, "19:00"),
+            ),
+            DateCycleUtils.computeReminderTriggers(
+                dataAgendada = "2026-11-11",
+                horario = "19:00",
+                semanaKey = "2026-W46",
+                deadline = null,
+                nowMillis = monday,
+                timeZone = timeZone,
+            ),
+        )
+
+        // Sem horário específico usa 09:00 como padrão
+        val expected24hDefault = ZonedDateTime.of(2026, 11, 10, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        val expected1hDefault = ZonedDateTime.of(2026, 11, 11, 8, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        assertEquals(
+            listOf(
+                ComputedReminder(ReminderMilestone.BEFORE_24H, expected24hDefault, null),
+                ComputedReminder(ReminderMilestone.BEFORE_1H, expected1hDefault, null),
+            ),
+            DateCycleUtils.computeReminderTriggers(
+                dataAgendada = "2026-11-11",
+                horario = null,
+                semanaKey = "2026-W46",
+                deadline = null,
+                nowMillis = monday,
+                timeZone = timeZone,
+            ),
+        )
+
+        // Quando 24h já passou, retorna apenas 1h
+        val wednesdayMorning = ZonedDateTime.of(2026, 11, 11, 10, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+        assertEquals(
+            listOf(ComputedReminder(ReminderMilestone.BEFORE_1H, expected1hWithTime, "19:00")),
+            DateCycleUtils.computeReminderTriggers(
+                dataAgendada = "2026-11-11",
+                horario = "19:00",
+                semanaKey = "2026-W46",
+                deadline = null,
+                nowMillis = wednesdayMorning,
+                timeZone = timeZone,
+            ),
+        )
+
+        // Quando 1h também já passou, retorna vazio
+        val wednesday18h30 = ZonedDateTime.of(2026, 11, 11, 18, 30, 0, 0, zoneId).toInstant().toEpochMilli()
+        assertTrue(
+            DateCycleUtils.computeReminderTriggers(
+                dataAgendada = "2026-11-11",
+                horario = "19:00",
+                semanaKey = "2026-W46",
+                deadline = null,
+                nowMillis = wednesday18h30,
+                timeZone = timeZone,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun notificationWorkNamesIdsAndMessagesDistinguish24hAnd1h() {
+        assertEquals(
+            "task_deadline_a1_24h",
+            TaskDeadlineNotifications.uniqueWorkName("a1", ReminderMilestone.BEFORE_24H),
+        )
+        assertEquals(
+            "task_deadline_a1_1h",
+            TaskDeadlineNotifications.uniqueWorkName("a1", ReminderMilestone.BEFORE_1H),
+        )
+        assertTrue(
+            TaskDeadlineNotifications.notificationIdFor("a1", ReminderMilestone.BEFORE_24H) !=
+                TaskDeadlineNotifications.notificationIdFor("a1", ReminderMilestone.BEFORE_1H),
+        )
+        assertEquals(
+            "Falta 1 dia para o prazo de Tirar lixo (19:00) acabar!",
+            TaskDeadlineNotifications.notificationBody(ReminderMilestone.BEFORE_24H, "Tirar lixo", "19:00"),
+        )
+        assertEquals(
+            "Falta 1 dia para o prazo de Tirar lixo acabar!",
+            TaskDeadlineNotifications.notificationBody(ReminderMilestone.BEFORE_24H, "Tirar lixo", null),
+        )
+        assertEquals(
+            "Sua tarefa Tirar lixo vence em 1 hora!",
+            TaskDeadlineNotifications.notificationBody(ReminderMilestone.BEFORE_1H, "Tirar lixo", "19:00"),
         )
     }
 
