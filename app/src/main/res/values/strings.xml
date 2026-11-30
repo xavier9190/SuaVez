@@ -88,22 +88,44 @@
     <string name="label_activity_category">Categoria</string>
     <string name="label_activity_effort">Esforço</string>
     <string name="label_activity_recurrence">Recorrência</string>
-    <string name="label_activity_frequency">Frequência</string>
-    <string name="label_activity_open_now">Abrir atividade na semana atual?</string>
-    <string name="label_activity_deadline">Prazo</string>
+    <string name="label_activity_schedule">Prazo e horário</string>
+    <string name="label_activity_recurring_days">Dias da semana</string>
+    <string name="label_activity_recurring_time">Horário</string>
 
-    <string name="option_recurrence_unique">Única (esta semana)</string>
+    <string name="option_recurrence_unique">Única</string>
     <string name="option_recurrence_recurring">Recorrente</string>
-    <string name="option_open_now_yes">Já abrir agora</string>
-    <string name="option_open_now_no">Deixar para a próxima semana</string>
+    <string name="option_no_deadline">Sem prazo / Sem horário</string>
+    <string name="hint_select_date">Selecionar data</string>
+    <string name="hint_select_time_optional">Horário (opcional)</string>
+    <string name="action_custom_recurrence">Personalizado</string>
+    <string name="cd_clear_time">Limpar horário</string>
+    <string name="cd_day_sunday">Domingo</string>
+    <string name="cd_day_monday">Segunda-feira</string>
+    <string name="cd_day_tuesday">Terça-feira</string>
+    <string name="cd_day_wednesday">Quarta-feira</string>
+    <string name="cd_day_thursday">Quinta-feira</string>
+    <string name="cd_day_friday">Sexta-feira</string>
+    <string name="cd_day_saturday">Sábado</string>
+
+    <string name="dialog_custom_recurrence_title">Repetição personalizada</string>
+    <string name="label_repeat_every">Repetir a cada</string>
+    <string name="unit_weeks">semanas</string>
+    <string name="unit_months">meses</string>
+    <string name="label_repeat_on">Repetir em</string>
+    <string name="label_month_day">Dia do mês</string>
+    <string name="month_day_value">Todo dia %1$d</string>
+    <string name="action_select_calendar_day">Escolher no calendário</string>
+    <string name="error_custom_recurrence_interval">Informe um intervalo maior que zero</string>
+    <string name="error_custom_recurrence_days">Selecione ao menos um dia da semana</string>
+    <string name="error_custom_recurrence_month_day">Selecione um dia no calendário</string>
 
     <string name="error_activity_title">Digite o nome da atividade</string>
     <string name="error_activity_category">Selecione uma categoria</string>
     <string name="error_activity_effort">Selecione o nível de esforço</string>
     <string name="error_activity_recurrence">Selecione o tipo da atividade</string>
-    <string name="error_activity_frequency">Selecione a frequência</string>
-    <string name="error_activity_open_now">Escolha se deseja abrir na semana atual</string>
-    <string name="error_activity_deadline">Selecione um prazo</string>
+    <string name="error_activity_schedule_date">Selecione uma data ou marque Sem prazo / Sem horário</string>
+    <string name="error_activity_recurring_days">Selecione ao menos um dia da semana</string>
+    <string name="error_activity_recurring_month_day">Selecione um dia do mês em Personalizado</string>
 
     <string name="action_save_changes">Salvar alterações</string>
     <string name="action_delete_activity">Excluir atividade</string>
@@ -112,6 +134,9 @@
     <string name="dialog_delete_activity_message">A atividade \"%1$s\" será removida das tarefas desta semana.</string>
     <string name="dialog_delete_recurring_title">Excluir tarefa recorrente?</string>
     <string name="dialog_delete_recurring_message">A tarefa \"%1$s\" deixará de entrar nos próximos ciclos e no cálculo da cota.</string>
+    <string name="dialog_delete_recurring_instance_title">Excluir atividade recorrente?</string>
+    <string name="option_delete_only_this">Apenas esta atividade</string>
+    <string name="option_delete_this_and_future">Esta e todas as próximas</string>
     <string name="action_confirm_delete">Excluir</string>
 
     <!-- Aba Preferências (#22) -->
