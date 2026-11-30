@@ -861,4 +861,42 @@ class RepositoryAndMappersTest {
         assertEquals(3, decisions.size)
         assertEquals(setOf("u_1", "u_2", "u_3"), decisions.map { it.memberUid }.toSet())
     }
+
+    @Test
+    fun greedyDistributionIgnoresOdeioWhenHouseHasFewerThanThreeRecurringTasks() {
+        val recurringTasks = listOf(
+            Task(id = "t_1", titulo = "Lavar banheiro", peso = 8),
+            Task(id = "t_2", titulo = "Tirar lixo", peso = 2),
+        )
+        val members = listOf(
+            Member(
+                uid = "u_ana",
+                nome = "Ana",
+                pontosPorMes = mapOf("2026-11" to 0),
+                preferences = mapOf("t_1" to PreferenceLevel.ODEIO.name),
+            ),
+            Member(
+                uid = "u_bruno",
+                nome = "Bruno",
+                pontosPorMes = mapOf("2026-11" to 20),
+                preferences = emptyMap(),
+            ),
+        )
+        val openAssignments = listOf(
+            Assignment(id = "a_1", taskId = "t_1", titulo = "Lavar banheiro", peso = 8, status = "PENDENTE"),
+            Assignment(id = "a_2", taskId = "t_2", titulo = "Tirar lixo", peso = 2, status = "PENDENTE"),
+        )
+
+        val decisions = AssignmentRepository.computeGreedyDistribution(
+            weekAssignments = openAssignments,
+            recurringTasks = recurringTasks,
+            members = members,
+            monthKey = "2026-11",
+        )
+
+        val byAssignment = decisions.associateBy { it.assignmentId }
+        // Com < 3 tarefas recorrentes, ODEIO é ignorado: Ana (0 pts no mês) recebe t_1 mesmo tendo marcado ODEIO
+        assertEquals("u_ana", byAssignment["a_1"]?.memberUid)
+        assertEquals("u_bruno", byAssignment["a_2"]?.memberUid)
+    }
 }

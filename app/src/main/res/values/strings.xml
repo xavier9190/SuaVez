@@ -147,6 +147,14 @@
     <string name="preference_tanto_faz">Tanto faz</string>
     <string name="preference_gosto">Gosto</string>
     <string name="cd_preference_option">%1$s: %2$s</string>
+    <string name="preferences_odeio_counter">Odeio: %1$d de %2$d usados</string>
+    <string name="preferences_odeio_remaining_one">Resta 1</string>
+    <string name="preferences_odeio_remaining_many">Restam %1$d</string>
+    <string name="preferences_odeio_remaining_none">Limite atingido</string>
+    <string name="preferences_odeio_small_house_notice">Com menos de 3 tarefas na casa, "Odeio" não é considerado na distribuição automática.</string>
+    <string name="preferences_odeio_limit_dialog_title">Limite de "Odeio" atingido</string>
+    <string name="preferences_odeio_limit_dialog_message">Você já colocou a quantidade máxima de tarefas como Odeio (%1$d de %2$d, até 20%% das tarefas). Considere realocar suas escolhas.</string>
+    <string name="preferences_odeio_limit_dialog_ok">Entendi</string>
 
     <!-- Aba Casa (#23) -->
     <string name="house_eyebrow">Configurações da casa</string>

@@ -7,6 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
@@ -15,6 +16,7 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
@@ -35,6 +37,7 @@ class PreferencesFragment : Fragment() {
     }
 
     private val renderedBindings = LinkedHashMap<String, ItemPreferenceTaskBinding>()
+    private var limitDialog: AlertDialog? = null
     private val mediumTypeface by lazy { Typeface.create("sans-serif-medium", Typeface.NORMAL) }
     private val boldTypeface by lazy { Typeface.create("sans-serif-medium", Typeface.BOLD) }
 
@@ -62,12 +65,25 @@ class PreferencesFragment : Fragment() {
     private fun renderPreferencesUi(model: PreferencesUiModel) {
         binding.cardPreferencesEmpty.isVisible = model.isEmpty
         binding.llPreferencesList.isVisible = !model.isEmpty
+        binding.cardPreferencesOdeioFooter.isVisible = !model.isEmpty
 
         if (model.isEmpty) {
             binding.llPreferencesList.removeAllViews()
             renderedBindings.clear()
             return
         }
+
+        binding.tvPreferencesOdeioCounter.text = getString(
+            R.string.preferences_odeio_counter,
+            model.usedOdeio,
+            model.maxOdeio,
+        )
+        binding.tvPreferencesOdeioRemaining.text = when (model.remainingOdeio) {
+            0 -> getString(R.string.preferences_odeio_remaining_none)
+            1 -> getString(R.string.preferences_odeio_remaining_one)
+            else -> getString(R.string.preferences_odeio_remaining_many, model.remainingOdeio)
+        }
+        binding.tvPreferencesSmallHouseNotice.isVisible = model.isOdeioIgnoredInDistribution
 
         val currentIds = model.items.map { it.task.id }
         if (renderedBindings.keys.toList() != currentIds) {
@@ -86,13 +102,14 @@ class PreferencesFragment : Fragment() {
 
         model.items.forEach { item ->
             val itemBinding = renderedBindings[item.task.id] ?: return@forEach
-            bindPreferenceItem(itemBinding, item)
+            bindPreferenceItem(itemBinding, item, model)
         }
     }
 
     private fun bindPreferenceItem(
         itemBinding: ItemPreferenceTaskBinding,
         item: PreferenceTaskItemUiModel,
+        model: PreferencesUiModel,
     ) {
         itemBinding.tvTaskTitle.text = item.task.titulo
         val buttons = listOf(
@@ -110,9 +127,22 @@ class PreferencesFragment : Fragment() {
                 button.text,
             )
             button.setOnClickListener {
-                sharedViewModel.stateHolder.setPreference(item.task.id, level)
+                if (level == PreferenceLevel.ODEIO && !selected && !model.canMarkMoreOdeio) {
+                    showOdeioLimitDialog(model.usedOdeio, model.maxOdeio)
+                } else {
+                    sharedViewModel.stateHolder.setPreference(item.task.id, level)
+                }
             }
         }
+    }
+
+    private fun showOdeioLimitDialog(used: Int, max: Int) {
+        limitDialog?.dismiss()
+        limitDialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.preferences_odeio_limit_dialog_title)
+            .setMessage(getString(R.string.preferences_odeio_limit_dialog_message, used, max))
+            .setPositiveButton(R.string.preferences_odeio_limit_dialog_ok, null)
+            .show()
     }
 
     private fun styleSegmentButton(
@@ -163,6 +193,8 @@ class PreferencesFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        limitDialog?.dismiss()
+        limitDialog = null
         renderedBindings.clear()
         _binding = null
     }

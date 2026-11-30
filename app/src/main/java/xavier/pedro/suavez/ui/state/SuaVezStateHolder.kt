@@ -14,6 +14,7 @@ import xavier.pedro.suavez.data.model.Assignment
 import xavier.pedro.suavez.data.model.House
 import xavier.pedro.suavez.data.model.Member
 import xavier.pedro.suavez.data.model.PreferenceLevel
+import xavier.pedro.suavez.ui.toPreferencesUiModel
 import xavier.pedro.suavez.data.model.Task
 import xavier.pedro.suavez.data.repository.AuthSession
 import xavier.pedro.suavez.data.repository.DateCycleUtils
@@ -541,6 +542,15 @@ class SuaVezStateHolder(
         val houseId = snapshot.currentHouse?.id ?: return
         val uid = snapshot.currentUser?.uid ?: return
         if (snapshot.getMyPreference(recurringTaskId) == level) return
+        if (level == PreferenceLevel.ODEIO) {
+            val prefsModel = snapshot.toPreferencesUiModel()
+            if (prefsModel != null && !prefsModel.canMarkMoreOdeio) {
+                showMessage(
+                    "Você já atingiu o limite máximo de Odeio (${prefsModel.usedOdeio}/${prefsModel.maxOdeio}). Considere realocar.",
+                )
+                return
+            }
+        }
         scope.launch {
             dataSource.updatePreference(houseId, uid, recurringTaskId, level)
                 .onSuccess { showMessage("Preferência salva") }

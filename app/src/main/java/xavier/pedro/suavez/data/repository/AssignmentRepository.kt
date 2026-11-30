@@ -11,6 +11,7 @@ import xavier.pedro.suavez.data.model.Assignment
 import xavier.pedro.suavez.data.model.AssignmentStatus
 import xavier.pedro.suavez.data.model.House
 import xavier.pedro.suavez.data.model.Member
+import xavier.pedro.suavez.data.model.MIN_TASKS_FOR_ODEIO_EFFECT
 import xavier.pedro.suavez.data.model.PreferenceLevel
 import xavier.pedro.suavez.data.model.Task
 import xavier.pedro.suavez.ui.state.TaskCategory
@@ -457,7 +458,8 @@ class AssignmentRepository(
                 .sortedByDescending { it.peso }
             if (open.isEmpty()) return emptyList()
 
-            val totalCatalogPoints = recurringTasks.sumOf { task ->
+            val activeTasks = recurringTasks.filter { it.ativa }
+            val totalCatalogPoints = activeTasks.sumOf { task ->
                 val occurrences = if (!targetWeekKey.isNullOrBlank()) {
                     DateCycleUtils.calculateOccurrencesInWeek(task, targetWeekKey).size
                 } else if (task.diasSemana.isNotEmpty()) {
@@ -484,6 +486,8 @@ class AssignmentRepository(
 
             val decisions = mutableListOf<GreedyDecision>()
 
+            val ignoreOdeio = activeTasks.size < MIN_TASKS_FOR_ODEIO_EFFECT
+
             for (task in open) {
                 val refTaskId = task.taskId
                 fun prefOf(m: Member): PreferenceLevel =
@@ -491,11 +495,11 @@ class AssignmentRepository(
                     else PreferenceLevel.TANTO_FAZ
 
                 var candidates = members.filter { m ->
-                    prefOf(m) != PreferenceLevel.ODEIO &&
+                    (ignoreOdeio || prefOf(m) != PreferenceLevel.ODEIO) &&
                         ((currentLoad[m.uid] ?: 0) + task.peso) <= toleranceLimit
                 }
                 if (candidates.isEmpty()) {
-                    candidates = members.filter { m -> prefOf(m) != PreferenceLevel.ODEIO }
+                    candidates = members.filter { m -> ignoreOdeio || prefOf(m) != PreferenceLevel.ODEIO }
                 }
                 if (candidates.isEmpty()) {
                     candidates = members

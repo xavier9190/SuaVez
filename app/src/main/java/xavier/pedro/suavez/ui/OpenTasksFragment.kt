@@ -110,7 +110,7 @@ class OpenTasksFragment : Fragment() {
         val metaParts = buildList {
             add(task.categoria.label)
             add(pointsLabel)
-            task.deadline?.toString()?.takeIf { it.isNotBlank() }?.let { add(it) }
+            task.scheduleLabel().takeIf { it.isNotBlank() }?.let { add(it) }
         }
         cardBinding.tvTaskMeta.text = metaParts.joinToString(" · ")
 

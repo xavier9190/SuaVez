@@ -112,15 +112,14 @@ data class UiAssignment(
     val effortLevel: TaskWeightLevel
         get() = TaskWeightLevel.fromPoints(pontos)
 
-    fun metaLabel(): String {
-        val detail = subtitleOverride ?: DateCycleUtils.formatScheduleMeta(
-            dataAgendada = dataAgendada,
-            horario = horario,
-            deadline = deadline,
-            useWeekdayLabel = recurringTaskId != null,
-        )
-        return "${categoria.label} · $detail"
-    }
+    fun scheduleLabel(): String = subtitleOverride ?: DateCycleUtils.formatScheduleMeta(
+        dataAgendada = dataAgendada,
+        horario = horario,
+        deadline = deadline,
+        useWeekdayLabel = recurringTaskId != null,
+    )
+
+    fun metaLabel(): String = "${categoria.label} · ${scheduleLabel()}"
 }
 
 fun defaultIconFor(category: TaskCategory, title: String): TaskIconHint {

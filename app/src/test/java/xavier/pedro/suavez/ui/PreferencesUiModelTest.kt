@@ -38,6 +38,73 @@ class PreferencesUiModelTest {
         val model = state.toPreferencesUiModel()!!
         assertTrue(model.isEmpty)
         assertTrue(model.items.isEmpty())
+        assertEquals(0, model.maxOdeio)
+        assertEquals(0, model.usedOdeio)
+        assertEquals(0, model.remainingOdeio)
+        assertFalse(model.canMarkMoreOdeio)
+    }
+
+    @Test
+    fun calculatesTwentyPercentOdeioLimitAndIgnoresStalePreferences() {
+        val tenTasks = (1..10).map { i ->
+            UiRecurringTask("t$i", "Tarefa $i", TaskCategory.LIMPEZA, 2, TaskFrequency.SEMANAL)
+        }
+        val state = SuaVezUiState(
+            currentUser = user,
+            currentHouse = house,
+            members = listOf(
+                UiMember(
+                    uid = "u1",
+                    nome = "Ana Clara",
+                    role = HouseRole.ADMIN,
+                    monthlyPoints = 0,
+                    preferences = mapOf(
+                        "t1" to PreferenceLevel.ODEIO,
+                        "deleted_task" to PreferenceLevel.ODEIO,
+                    ),
+                ),
+            ),
+            recurringTasks = tenTasks,
+        )
+
+        val model = state.toPreferencesUiModel()!!
+        assertEquals(2, model.maxOdeio)
+        assertEquals(1, model.usedOdeio)
+        assertEquals(1, model.remainingOdeio)
+        assertTrue(model.canMarkMoreOdeio)
+        assertFalse(model.isOdeioIgnoredInDistribution)
+    }
+
+    @Test
+    fun flagsSmallHouseAndOverLimitWhenTasksWereRemoved() {
+        val twoTasks = listOf(
+            UiRecurringTask("t1", "Lavar louça", TaskCategory.LIMPEZA, 2, TaskFrequency.DIARIA),
+            UiRecurringTask("t2", "Tirar lixo", TaskCategory.LIMPEZA, 2, TaskFrequency.SEMANAL),
+        )
+        val state = SuaVezUiState(
+            currentUser = user,
+            currentHouse = house,
+            members = listOf(
+                UiMember(
+                    uid = "u1",
+                    nome = "Ana Clara",
+                    role = HouseRole.ADMIN,
+                    monthlyPoints = 0,
+                    preferences = mapOf(
+                        "t1" to PreferenceLevel.ODEIO,
+                        "t2" to PreferenceLevel.ODEIO,
+                    ),
+                ),
+            ),
+            recurringTasks = twoTasks,
+        )
+
+        val model = state.toPreferencesUiModel()!!
+        assertEquals(1, model.maxOdeio)
+        assertEquals(2, model.usedOdeio)
+        assertEquals(0, model.remainingOdeio)
+        assertFalse(model.canMarkMoreOdeio)
+        assertTrue(model.isOdeioIgnoredInDistribution)
     }
 
     @Test

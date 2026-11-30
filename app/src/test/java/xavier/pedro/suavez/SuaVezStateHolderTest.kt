@@ -183,11 +183,25 @@ class SuaVezStateHolderTest {
                 points = 8,
                 frequency = TaskFrequency.SEMANAL,
             )
-            val recurringId = state.uiState.value.recurringTasks.single().id
+            state.saveRecurringTask(
+                editingId = null,
+                title = "Limpar fogão",
+                category = TaskCategory.LIMPEZA,
+                points = 5,
+                frequency = TaskFrequency.SEMANAL,
+            )
+            state.saveRecurringTask(
+                editingId = null,
+                title = "Varrer sala",
+                category = TaskCategory.LIMPEZA,
+                points = 3,
+                frequency = TaskFrequency.SEMANAL,
+            )
+            val recurringId = state.uiState.value.recurringTasks.first { it.titulo == "Lavar banheiro" }.id
             state.setPreference(recurringId, PreferenceLevel.ODEIO)
 
             state.addWeeklyTask("Tirar o lixo", TaskCategory.LIMPEZA, 2, TaskDeadline.HOJE)
-            assertEquals(2, state.uiState.value.openAssignments.size)
+            assertEquals(4, state.uiState.value.openAssignments.size)
 
             state.distributePendingTasks()
             assertEquals(0, state.uiState.value.openAssignments.size)
@@ -682,6 +696,43 @@ class SuaVezStateHolderTest {
             assertTrue(
                 state.uiState.value.snackbar?.message?.startsWith("Erro ao salvar preferência:") == true,
             )
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun setPreferenceEnforcesTwentyPercentOdeioLimitAndAllowsReallocation() = runBlocking {
+        val fake = FakeSuaVezDataSource()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val state = SuaVezStateHolder(dataSource = fake, scope = testScope)
+        try {
+            state.signInWithGoogleIdToken(ADMIN_TOKEN)
+            state.saveRecurringTask(null, "Lavar banheiro", TaskCategory.LIMPEZA, 8, TaskFrequency.SEMANAL)
+            state.saveRecurringTask(null, "Limpar fogão", TaskCategory.LIMPEZA, 5, TaskFrequency.SEMANAL)
+            state.saveRecurringTask(null, "Tirar lixo", TaskCategory.LIMPEZA, 2, TaskFrequency.SEMANAL)
+            val tasks = state.uiState.value.recurringTasks
+            val t1 = tasks[0].id
+            val t2 = tasks[1].id
+            state.clearSnackbar()
+
+            // Com 3 tarefas, limite de ODEIO é 1: primeira marcação funciona
+            state.setPreference(t1, PreferenceLevel.ODEIO)
+            assertEquals(1, fake.updatePreferenceCalls)
+            assertEquals(PreferenceLevel.ODEIO, state.uiState.value.getMyPreference(t1))
+
+            // Tentar marcar uma segunda tarefa como ODEIO é bloqueado
+            state.clearSnackbar()
+            state.setPreference(t2, PreferenceLevel.ODEIO)
+            assertEquals(1, fake.updatePreferenceCalls)
+            assertEquals(PreferenceLevel.TANTO_FAZ, state.uiState.value.getMyPreference(t2))
+            assertTrue(state.uiState.value.snackbar?.message?.contains("realocar", ignoreCase = true) == true)
+
+            // Realocar t1 para TANTO_FAZ libera a vaga e permite marcar t2 como ODEIO
+            state.setPreference(t1, PreferenceLevel.TANTO_FAZ)
+            state.setPreference(t2, PreferenceLevel.ODEIO)
+            assertEquals(3, fake.updatePreferenceCalls)
+            assertEquals(PreferenceLevel.ODEIO, state.uiState.value.getMyPreference(t2))
         } finally {
             testScope.cancel()
         }
