@@ -44,7 +44,11 @@ class OpenTasksFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        binding.btnBack.setOnClickListener { findNavController().popBackStack() }
+        binding.btnBack.setOnClickListener {
+            if (!sharedViewModel.stateHolder.navigateBack()) {
+                findNavController().popBackStack()
+            }
+        }
         binding.btnAddActivityTop.setOnClickListener { openCreateActivitySheet() }
         binding.btnCreateActivityDashed.setOnClickListener { openCreateActivitySheet() }
         binding.btnDistributePending.setOnClickListener {

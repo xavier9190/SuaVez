@@ -101,6 +101,21 @@
                     android:visibility="gone" />
 
                 <TextView
+                    android:id="@+id/tv_assignee_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="22dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_pill_shape"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="9dp"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
+
+                <TextView
                     android:id="@+id/tv_task_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

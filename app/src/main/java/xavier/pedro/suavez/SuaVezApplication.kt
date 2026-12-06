@@ -2,6 +2,7 @@ package xavier.pedro.suavez
 
 import android.app.Application
 import xavier.pedro.suavez.data.repository.FirestoreSuaVezDataSource
+import xavier.pedro.suavez.notifications.FcmHousePushManager
 import xavier.pedro.suavez.notifications.TaskDeadlineNotifications
 import xavier.pedro.suavez.notifications.WorkManagerTaskReminderScheduler
 import xavier.pedro.suavez.ui.state.SuaVezAppContainer
@@ -12,6 +13,7 @@ class SuaVezApplication : Application(), SuaVezContainerProvider {
         SuaVezAppContainer(
             dataSource = FirestoreSuaVezDataSource(),
             reminderScheduler = WorkManagerTaskReminderScheduler(applicationContext),
+            pushManager = FcmHousePushManager(applicationContext),
         )
     }
 

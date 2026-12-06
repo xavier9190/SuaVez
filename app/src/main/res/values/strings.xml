@@ -51,13 +51,19 @@
     <string name="tasks_legend_pending">Pendentes</string>
 
     <string name="tasks_my_section_title">Suas tarefas da semana</string>
+    <string name="tasks_all_section_title">Todas as tarefas da semana</string>
+    <string name="tasks_member_section_title">Tarefas de %1$s</string>
     <string name="tasks_pending_one">1 pendente</string>
     <string name="tasks_pending_many">%1$d pendentes</string>
     <string name="tasks_badge_sua_vez">Sua vez</string>
+    <string name="tasks_badge_open">Aberta</string>
     <string name="tasks_effort_pt_singular">%1$d pt</string>
     <string name="tasks_effort_pts_plural">%1$d pts</string>
     <string name="cd_toggle_task">Concluir %1$s</string>
+    <string name="cd_task_status_done">%1$s concluída</string>
+    <string name="cd_task_status_pending">%1$s pendente</string>
     <string name="cd_task_more_actions">Mais ações para %1$s</string>
+    <string name="action_claim_activity">Assumir atividade</string>
     <string name="action_unclaim_task">Desvincular atividade</string>
     <string name="action_edit_activity">Editar atividade</string>
     <string name="dialog_unclaim_task_title">Desvincular atividade?</string>
@@ -66,6 +72,10 @@
 
     <string name="tasks_empty_title">Tudo em dia por aqui</string>
     <string name="tasks_empty_subtitle">Você ainda não pegou nenhuma tarefa nesta semana.</string>
+    <string name="tasks_empty_all_title">Nenhuma tarefa nesta semana</string>
+    <string name="tasks_empty_all_subtitle">Crie uma atividade para começar a organizar a casa.</string>
+    <string name="tasks_empty_member_title">Sem tarefas por aqui</string>
+    <string name="tasks_empty_member_subtitle">%1$s ainda não tem atividades nesta semana.</string>
     <string name="action_view_open_tasks">Ver tarefas abertas</string>
 
     <string name="tasks_rhythm_title">Ritmo da casa</string>
@@ -253,8 +263,12 @@
     <string name="google_web_client_id"
         translatable="false">193953373596-7b875h9n976t2nf1d192ntpjkhgdupcm.apps.googleusercontent.com</string>
 
-    <!-- Notificações (#27) -->
+    <!-- Notificações (#27 e #67) -->
     <string name="notification_channel_deadlines_name">Prazos de tarefas</string>
     <string name="notification_channel_deadlines_desc">Lembretes 24h e 1h antes do prazo das suas tarefas</string>
     <string name="notification_deadline_title">Sua Vez</string>
+    <string name="notification_channel_new_tasks_name">Novas atividades</string>
+    <string name="notification_channel_new_tasks_desc">Avisos instantâneos quando alguém cria uma nova atividade na casa</string>
+    <string name="notification_new_task_title">Nova atividade na casa!</string>
+    <string name="notification_new_task_body">%1$s acabou de ser criada — cuida marcar a atividade!</string>
 </resources>

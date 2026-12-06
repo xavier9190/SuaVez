@@ -26,6 +26,8 @@ import xavier.pedro.suavez.data.repository.toUiHouse
 import xavier.pedro.suavez.data.repository.toUiMember
 import xavier.pedro.suavez.data.repository.toUiRecurringTask
 import xavier.pedro.suavez.data.repository.toUiUser
+import xavier.pedro.suavez.notifications.HousePushManager
+import xavier.pedro.suavez.notifications.NoOpHousePushManager
 import xavier.pedro.suavez.notifications.NoOpTaskReminderScheduler
 import xavier.pedro.suavez.notifications.ReminderMilestone
 import xavier.pedro.suavez.notifications.ScheduledReminder
@@ -43,6 +45,7 @@ class SuaVezStateHolder(
     private val dataSource: SuaVezDataSource,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     private val reminderScheduler: TaskReminderScheduler = NoOpTaskReminderScheduler,
+    private val pushManager: HousePushManager = NoOpHousePushManager,
     private val nowProvider: () -> Long = System::currentTimeMillis,
     private val timeZoneProvider: () -> TimeZone = TimeZone::getDefault,
 ) {
@@ -59,6 +62,7 @@ class SuaVezStateHolder(
     private val claimedInSessionIds = mutableSetOf<String>()
     private val scheduledReminders = mutableMapOf<ReminderKey, ScheduledReminder>()
     private var hasReconciledCurrentSession: Boolean = false
+    private var pendingOpenTasksDeepLink: Boolean = false
 
     private data class ReminderKey(
         val assignmentId: String,
@@ -71,6 +75,21 @@ class SuaVezStateHolder(
 
     // --- Navegação ---
 
+    fun setTasksFilter(filter: TasksFilter) {
+        _uiState.update { current ->
+            val allowed = when (filter) {
+                TasksFilter.Mine -> TasksFilter.Mine
+                TasksFilter.All -> if (current.isAdmin) TasksFilter.All else TasksFilter.Mine
+                is TasksFilter.Member -> if (current.isAdmin && current.members.any { it.uid == filter.uid }) {
+                    filter
+                } else {
+                    TasksFilter.Mine
+                }
+            }
+            if (current.tasksFilter == allowed) current else current.copy(tasksFilter = allowed)
+        }
+    }
+
     fun selectTab(tab: MainTab) {
         _uiState.update { current ->
             if (current.currentHouse == null && (tab == MainTab.TASKS || tab == MainTab.PREFERENCES)) {
@@ -80,6 +99,15 @@ class SuaVezStateHolder(
                 activeTab = tab,
                 destination = if (current.currentHouse == null) AppDestination.NoHouse else AppDestination.Main,
             )
+        }
+    }
+
+    fun requestOpenTasksDeepLink() {
+        if (state.currentHouse != null) {
+            pendingOpenTasksDeepLink = false
+            openOpenTasks()
+        } else {
+            pendingOpenTasksDeepLink = true
         }
     }
 
@@ -191,6 +219,8 @@ class SuaVezStateHolder(
         if (house == null) {
             stopObservingHouse()
             cancelAllReminders()
+            pushManager.clearActiveHouse()
+            pendingOpenTasksDeepLink = false
             _uiState.update { current ->
                 current.copy(
                     currentUser = session.user.toUiUser(),
@@ -198,6 +228,7 @@ class SuaVezStateHolder(
                     members = emptyList(),
                     recurringTasks = emptyList(),
                     assignments = emptyList(),
+                    tasksFilter = TasksFilter.Mine,
                     activeTab = MainTab.HOUSE,
                     destination = AppDestination.NoHouse,
                     snackbar = null,
@@ -209,6 +240,7 @@ class SuaVezStateHolder(
                     currentUser = session.user.toUiUser(),
                     recurringTasks = emptyList(),
                     assignments = emptyList(),
+                    tasksFilter = TasksFilter.Mine,
                     snackbar = null,
                 )
             }
@@ -219,6 +251,8 @@ class SuaVezStateHolder(
     fun signOut() {
         stopObservingHouse()
         cancelAllReminders()
+        pushManager.clearActiveHouse()
+        pendingOpenTasksDeepLink = false
         rawAssignments = emptyList()
         claimedInSessionIds.clear()
         sessionRestoreAttempted = false
@@ -229,6 +263,7 @@ class SuaVezStateHolder(
                 members = emptyList(),
                 recurringTasks = emptyList(),
                 assignments = emptyList(),
+                tasksFilter = TasksFilter.Mine,
                 activeTab = MainTab.TASKS,
                 destination = AppDestination.Login,
                 snackbar = null,
@@ -268,6 +303,11 @@ class SuaVezStateHolder(
     private suspend fun enterHouseSession(house: House, initialMembers: List<Member>) {
         val initialWeek = house.semanaAtual.ifBlank { DateCycleUtils.currentIsoWeekKey() }
         currentWeekKey = initialWeek
+        state.currentUser?.uid?.let { uid ->
+            pushManager.syncActiveHouse(house.id, uid)
+        }
+        val openOpenTasksAfterEnter = pendingOpenTasksDeepLink
+        pendingOpenTasksDeepLink = false
         _uiState.update { current ->
             current.copy(
                 currentHouse = house.toUiHouse(),
@@ -278,7 +318,8 @@ class SuaVezStateHolder(
                     current.members
                 },
                 activeTab = MainTab.TASKS,
-                destination = AppDestination.Main,
+                destination = if (openOpenTasksAfterEnter) AppDestination.OpenTasks else AppDestination.Main,
+                tasksFilter = TasksFilter.Mine,
             )
         }
 
@@ -321,7 +362,10 @@ class SuaVezStateHolder(
                 dataSource.observeMembers(houseId)
                     .catch { showError("Erro ao sincronizar moradores", it) }
                     .collect { remoteMembers ->
-                        _uiState.update { it.copy(members = remoteMembers.map { m -> m.toUiMember() }) }
+                        _uiState.update { current ->
+                            val next = current.copy(members = remoteMembers.map { m -> m.toUiMember() })
+                            next.copy(tasksFilter = next.effectiveTasksFilter)
+                        }
                     }
             }
             launch {
@@ -371,7 +415,9 @@ class SuaVezStateHolder(
 
     fun toggleTaskDone(assignmentId: String) {
         val houseId = state.currentHouse?.id ?: return
+        val uid = state.currentUser?.uid ?: return
         val target = rawAssignments.firstOrNull { it.id == assignmentId } ?: return
+        if (target.responsavelUid != uid) return
         val newDone = !target.isConcluida()
         scope.launch {
             dataSource.setTaskCompleted(houseId, target, newDone)
@@ -471,6 +517,11 @@ class SuaVezStateHolder(
                 horario = horario,
             ).onSuccess { created ->
                 showMessage("Tarefa \"${created.titulo}\" adicionada")
+                dispatchNewTaskPush(
+                    houseId = houseId,
+                    taskTitle = created.titulo,
+                    assignmentId = created.id,
+                )
             }.onFailure { showError("Erro ao adicionar tarefa", it) }
         }
     }
@@ -613,11 +664,24 @@ class SuaVezStateHolder(
                 semanaReferencia = semanaReferencia,
                 createdByUid = uid,
                 semanaAtual = currentWeekKey,
-            ).onSuccess {
+            ).onSuccess { savedTask ->
                 if (editingId != null) {
                     showMessage("Alterações salvas")
                 } else {
                     showMessage("Atividade recorrente \"$cleanTitle\" criada")
+                    val occurrences = DateCycleUtils.calculateOccurrencesInWeek(savedTask, currentWeekKey)
+                    if (occurrences.isNotEmpty()) {
+                        val firstAssignmentId = DateCycleUtils.buildDeterministicAssignmentId(
+                            weekKey = currentWeekKey,
+                            taskId = savedTask.id,
+                            dateKey = occurrences.first(),
+                        )
+                        dispatchNewTaskPush(
+                            houseId = houseId,
+                            taskTitle = savedTask.titulo,
+                            assignmentId = firstAssignmentId,
+                        )
+                    }
                 }
             }.onFailure { showError("Erro ao salvar atividade recorrente", it) }
         }
@@ -711,6 +775,8 @@ class SuaVezStateHolder(
     private fun clearHouseForCurrentUser(feedback: String) {
         stopObservingHouse()
         cancelAllReminders()
+        pushManager.clearActiveHouse()
+        pendingOpenTasksDeepLink = false
         rawAssignments = emptyList()
         claimedInSessionIds.clear()
         _uiState.update { current ->
@@ -719,6 +785,7 @@ class SuaVezStateHolder(
                 members = emptyList(),
                 recurringTasks = emptyList(),
                 assignments = emptyList(),
+                tasksFilter = TasksFilter.Mine,
                 activeTab = MainTab.HOUSE,
                 destination = AppDestination.NoHouse,
             )
@@ -789,6 +856,22 @@ class SuaVezStateHolder(
                     scheduledTime = desired.scheduledTime,
                 )
                 scheduledReminders[key] = desired
+            }
+        }
+    }
+
+    private fun dispatchNewTaskPush(
+        houseId: String,
+        taskTitle: String,
+        assignmentId: String? = null,
+    ) {
+        scope.launch {
+            runCatching {
+                pushManager.notifyNewTask(
+                    houseId = houseId,
+                    taskTitle = taskTitle,
+                    assignmentId = assignmentId,
+                )
             }
         }
     }

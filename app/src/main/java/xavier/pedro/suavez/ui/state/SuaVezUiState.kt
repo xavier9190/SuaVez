@@ -17,6 +17,7 @@ data class SuaVezUiState(
     val members: List<UiMember> = emptyList(),
     val recurringTasks: List<UiRecurringTask> = emptyList(),
     val assignments: List<UiAssignment> = emptyList(),
+    val tasksFilter: TasksFilter = TasksFilter.Mine,
     val snackbar: SnackbarFeedback? = null,
 ) {
     val currentMember: UiMember?
@@ -24,6 +25,17 @@ data class SuaVezUiState(
 
     val isAdmin: Boolean
         get() = currentMember?.role == HouseRole.ADMIN
+
+    val effectiveTasksFilter: TasksFilter
+        get() = when (tasksFilter) {
+            TasksFilter.Mine -> TasksFilter.Mine
+            TasksFilter.All -> if (isAdmin) TasksFilter.All else TasksFilter.Mine
+            is TasksFilter.Member -> if (isAdmin && members.any { it.uid == tasksFilter.uid }) {
+                tasksFilter
+            } else {
+                TasksFilter.Mine
+            }
+        }
 
     val myAssignments: List<UiAssignment>
         get() {

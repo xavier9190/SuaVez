@@ -10,6 +10,7 @@ import xavier.pedro.suavez.ui.state.SuaVezUiState
 import xavier.pedro.suavez.ui.state.TaskCategory
 import xavier.pedro.suavez.ui.state.TaskDeadline
 import xavier.pedro.suavez.ui.state.TaskFrequency
+import xavier.pedro.suavez.ui.state.TasksFilter
 import xavier.pedro.suavez.ui.state.UiAssignment
 import xavier.pedro.suavez.ui.state.UiHouse
 import xavier.pedro.suavez.ui.state.UiMember
@@ -196,6 +197,140 @@ class TasksUiModelTest {
         assertFalse(adminDone.canUnclaim)
         assertFalse(adminDone.canEdit)
         assertFalse(adminDone.hasActions)
+    }
+
+    @Test
+    fun nonAdminHidesFiltersAndForcesMineFilter() {
+        val state = SuaVezUiState(
+            currentUser = user,
+            currentHouse = house,
+            members = listOf(
+                UiMember("u1", "Ana Clara", HouseRole.MEMBER, 0),
+                UiMember("u2", "Bruno Lima", HouseRole.ADMIN, 0),
+            ),
+            assignments = listOf(
+                assignment("mine", TaskDeadline.HOJE, pontos = 2, assigneeUid = "u1", isDone = false),
+                assignment("other", TaskDeadline.HOJE, pontos = 5, assigneeUid = "u2", isDone = false),
+                assignment("open", TaskDeadline.HOJE, pontos = 5, assigneeUid = null, isDone = false),
+            ),
+            tasksFilter = TasksFilter.All,
+        )
+
+        val model = state.toTasksUiModel()!!
+        assertFalse(model.showAdminFilters)
+        assertTrue(model.filterChips.isEmpty())
+        assertEquals(TasksFilter.Mine, model.activeFilter)
+        assertEquals(listOf("mine"), model.myTasks.map { it.assignment.id })
+        assertNull(model.myTasks.single().assigneeBadge)
+    }
+
+    @Test
+    fun adminAllFilterShowsAssignedAndOpenTasksWithBadgesAndPermissions() {
+        val state = SuaVezUiState(
+            currentUser = user,
+            currentHouse = house,
+            members = listOf(
+                UiMember("u1", "Ana Clara", HouseRole.ADMIN, 10),
+                UiMember("u2", "Bruno Lima", HouseRole.MEMBER, 5),
+            ),
+            recurringTasks = listOf(
+                UiRecurringTask("r1", "Lavar louça", TaskCategory.LIMPEZA, 10, TaskFrequency.SEMANAL),
+            ),
+            assignments = listOf(
+                assignment("done_other", TaskDeadline.HOJE, pontos = 2, assigneeUid = "u2", isDone = true),
+                assignment("pending_other", TaskDeadline.DOMINGO, pontos = 5, assigneeUid = "u2", isDone = false),
+                assignment("pending_mine", TaskDeadline.SABADO, pontos = 2, assigneeUid = "u1", isDone = false),
+                assignment("open_urgent", TaskDeadline.HOJE, pontos = 8, assigneeUid = null, isDone = false),
+            ),
+            tasksFilter = TasksFilter.All,
+        )
+
+        val model = state.toTasksUiModel()!!
+        assertTrue(model.showAdminFilters)
+        assertEquals(
+            listOf("Minhas", "Todos", "Ana (você)", "Bruno"),
+            model.filterChips.map { it.label },
+        )
+        assertEquals(listOf(false, true, false, false), model.filterChips.map { it.isSelected })
+        assertEquals(
+            listOf("open_urgent", "pending_mine", "pending_other", "done_other"),
+            model.myTasks.map { it.assignment.id },
+        )
+        assertEquals(3, model.pendingCount)
+        assertEquals(5, model.pendingPoints)
+        assertEquals(5, model.totalPoints)
+        assertEquals(0, model.donePoints)
+
+        val openItem = model.myTasks[0]
+        assertEquals(TaskAssigneeBadge.Open, openItem.assigneeBadge)
+        assertFalse(openItem.showCheckbox)
+        assertFalse(openItem.canToggleDone)
+        assertTrue(openItem.canClaim)
+        assertFalse(openItem.canUnclaim)
+        assertTrue(openItem.canEdit)
+
+        val ownItem = model.myTasks[1]
+        assertEquals(TaskAssigneeBadge.Assigned("u1", "Ana"), ownItem.assigneeBadge)
+        assertTrue(ownItem.showCheckbox)
+        assertTrue(ownItem.canToggleDone)
+        assertTrue(ownItem.canUnclaim)
+        assertTrue(ownItem.canEdit)
+
+        val otherPending = model.myTasks[2]
+        assertEquals(TaskAssigneeBadge.Assigned("u2", "Bruno"), otherPending.assigneeBadge)
+        assertTrue(otherPending.showCheckbox)
+        assertFalse(otherPending.canToggleDone)
+        assertTrue(otherPending.canUnclaim)
+        assertTrue(otherPending.canEdit)
+
+        val otherDone = model.myTasks[3]
+        assertEquals(TaskAssigneeBadge.Assigned("u2", "Bruno"), otherDone.assigneeBadge)
+        assertTrue(otherDone.showCheckbox)
+        assertFalse(otherDone.canToggleDone)
+        assertFalse(otherDone.hasActions)
+    }
+
+    @Test
+    fun adminMemberFilterShowsOnlyMemberTasksAndResetsSafelyWhenMissing() {
+        val baseState = SuaVezUiState(
+            currentUser = user,
+            currentHouse = house,
+            members = listOf(
+                UiMember("u1", "Ana Clara", HouseRole.ADMIN, 10),
+                UiMember("u2", "Bruno Lima", HouseRole.MEMBER, 5),
+            ),
+            assignments = listOf(
+                assignment("mine", TaskDeadline.HOJE, pontos = 5, assigneeUid = "u1", isDone = true),
+                assignment("bruno_pending", TaskDeadline.SABADO, pontos = 5, assigneeUid = "u2", isDone = false),
+                assignment("bruno_done", TaskDeadline.HOJE, pontos = 2, assigneeUid = "u2", isDone = true),
+            ),
+            tasksFilter = TasksFilter.Member("u2"),
+        )
+
+        val memberModel = baseState.toTasksUiModel()!!
+        assertEquals(TasksFilter.Member("u2"), memberModel.activeFilter)
+        assertEquals("Bruno", memberModel.filteredMemberFirstName)
+        assertEquals(listOf("bruno_pending", "bruno_done"), memberModel.myTasks.map { it.assignment.id })
+        assertEquals(1, memberModel.pendingCount)
+        // Cota do topo continua sendo a do Admin logado
+        assertEquals(5, memberModel.donePoints)
+        assertEquals(5, memberModel.totalPoints)
+
+        // Se Bruno sair da casa, volta com segurança para Minhas
+        val afterRemoval = baseState.copy(members = listOf(UiMember("u1", "Ana Clara", HouseRole.ADMIN, 10)))
+            .toTasksUiModel()!!
+        assertEquals(TasksFilter.Mine, afterRemoval.activeFilter)
+        assertEquals(listOf("mine"), afterRemoval.myTasks.map { it.assignment.id })
+
+        // Se Ana perder papel Admin, volta com segurança para Minhas
+        val afterDemotion = baseState.copy(
+            members = listOf(
+                UiMember("u1", "Ana Clara", HouseRole.MEMBER, 10),
+                UiMember("u2", "Bruno Lima", HouseRole.ADMIN, 5),
+            ),
+        ).toTasksUiModel()!!
+        assertEquals(TasksFilter.Mine, afterDemotion.activeFilter)
+        assertFalse(afterDemotion.showAdminFilters)
     }
 
     private fun assignment(
