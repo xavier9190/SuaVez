@@ -428,6 +428,25 @@ class SuaVezStateHolder(
         }
     }
 
+    fun unclaimTask(assignmentId: String) {
+        val snapshot = state
+        val houseId = snapshot.currentHouse?.id ?: return
+        val uid = snapshot.currentUser?.uid ?: return
+        val target = rawAssignments.firstOrNull { it.id == assignmentId } ?: return
+        if (target.isConcluida() || target.responsavelUid.isNullOrBlank()) return
+        if (target.responsavelUid != uid && !snapshot.isAdmin) return
+
+        val wasClaimed = claimedInSessionIds.remove(assignmentId)
+        scope.launch {
+            dataSource.unclaimTask(houseId, assignmentId)
+                .onSuccess { showMessage("Atividade devolvida para Tarefas abertas") }
+                .onFailure { error ->
+                    if (wasClaimed) claimedInSessionIds.add(assignmentId)
+                    showError("Erro ao desvincular atividade", error)
+                }
+        }
+    }
+
     fun addWeeklyTask(
         title: String,
         category: TaskCategory,

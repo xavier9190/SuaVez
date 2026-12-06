@@ -57,6 +57,12 @@
     <string name="tasks_effort_pt_singular">%1$d pt</string>
     <string name="tasks_effort_pts_plural">%1$d pts</string>
     <string name="cd_toggle_task">Concluir %1$s</string>
+    <string name="cd_task_more_actions">Mais ações para %1$s</string>
+    <string name="action_unclaim_task">Desvincular atividade</string>
+    <string name="action_edit_activity">Editar atividade</string>
+    <string name="dialog_unclaim_task_title">Desvincular atividade?</string>
+    <string name="dialog_unclaim_task_message">A atividade \"%1$s\" voltará para Tarefas abertas e ficará disponível para qualquer morador.</string>
+    <string name="action_confirm_unclaim">Desvincular</string>
 
     <string name="tasks_empty_title">Tudo em dia por aqui</string>
     <string name="tasks_empty_subtitle">Você ainda não pegou nenhuma tarefa nesta semana.</string>

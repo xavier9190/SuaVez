@@ -108,6 +108,11 @@ interface SuaVezDataSource {
         memberName: String,
     ): Result<Unit>
 
+    suspend fun unclaimTask(
+        houseId: String,
+        assignmentId: String,
+    ): Result<Unit>
+
     suspend fun setTaskCompleted(
         houseId: String,
         assignment: Assignment,
@@ -321,6 +326,14 @@ class FirestoreSuaVezDataSource(
         assignmentId = assignmentId,
         memberUid = memberUid,
         memberName = memberName,
+    )
+
+    override suspend fun unclaimTask(
+        houseId: String,
+        assignmentId: String,
+    ): Result<Unit> = assignmentRepository.unclaimTask(
+        houseId = houseId,
+        assignmentId = assignmentId,
     )
 
     override suspend fun setTaskCompleted(

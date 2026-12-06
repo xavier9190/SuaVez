@@ -8,7 +8,11 @@ import xavier.pedro.suavez.ui.state.firstNameOf
 data class TaskItemUiModel(
     val assignment: UiAssignment,
     val isSuaVez: Boolean,
-)
+    val canUnclaim: Boolean = false,
+    val canEdit: Boolean = false,
+) {
+    val hasActions: Boolean get() = canUnclaim || canEdit
+}
 
 data class TasksUiModel(
     val firstName: String,
@@ -44,6 +48,10 @@ fun SuaVezUiState.toTasksUiModel(): TasksUiModel? {
         TaskItemUiModel(
             assignment = assignment,
             isSuaVez = !assignment.isDone && assignment.id == firstPendingId,
+            canUnclaim = !assignment.isDone &&
+                !assignment.assigneeUid.isNullOrBlank() &&
+                (assignment.assigneeUid == user.uid || isAdmin),
+            canEdit = !assignment.isDone && isAdmin,
         )
     }
 
