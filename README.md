@@ -149,6 +149,9 @@ houses/{houseId}
 4. **Compilação e Execução:**
    - Selecione a variante de build desejada e clique em **Run (`Shift + F10`)** no Android Studio.
 
+5. **Push instantâneo (opcional / produção):**
+   - Para ativar o disparo de notificações push via Supabase Edge Functions + FCM HTTP v1 sem custo, siga o guia [Configuração de Push FCM + Supabase](docs/Configuracao_Push_FCM_Supabase.md).
+
 ---
 
 ## 📄 Licença
