@@ -19,6 +19,7 @@ data class SuaVezUiState(
     val assignments: List<UiAssignment> = emptyList(),
     val tasksFilter: TasksFilter = TasksFilter.Mine,
     val snackbar: SnackbarFeedback? = null,
+    val pendingSwitchHouseCode: String? = null,
 ) {
     val currentMember: UiMember?
         get() = currentUser?.let { user -> members.firstOrNull { it.uid == user.uid } }

@@ -183,8 +183,12 @@
     <string name="house_invite_copied">Copiado ✓</string>
     <string name="house_invite_clip_label">Código de convite Sua Vez</string>
     <string name="house_invite_share">Compartilhar</string>
-    <string name="house_invite_share_text">Entre na casa \"%1$s\" no Sua Vez usando o código: %2$s</string>
+    <string name="house_invite_share_text">Entre na casa \"%1$s\" no Sua Vez!\n\nAcesse o link: %3$s\nOu use o código: %2$s</string>
     <string name="house_invite_share_chooser">Compartilhar convite</string>
+    <string name="invite_switch_house_title">Trocar de casa?</string>
+    <string name="invite_switch_house_message">Você já participa da casa \"%1$s\". Deseja sair dela para entrar na casa com o código %2$s?</string>
+    <string name="invite_switch_house_confirm">Sair e entrar</string>
+    <string name="invite_switch_house_cancel">Cancelar</string>
 
     <string name="house_scoreboard_title">Pontuação da semana</string>
     <string name="house_scoreboard_cycle">Ciclo atual</string>

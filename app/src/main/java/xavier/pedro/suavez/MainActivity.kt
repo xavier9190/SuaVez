@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -17,6 +18,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.navOptions
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 import xavier.pedro.suavez.databinding.ActivityMainBinding
@@ -24,6 +26,7 @@ import xavier.pedro.suavez.notifications.TaskDeadlineNotifications
 import xavier.pedro.suavez.ui.MainShellDestination
 import xavier.pedro.suavez.ui.MainShellUiModel
 import xavier.pedro.suavez.ui.bindSuaVezAvatar
+import xavier.pedro.suavez.ui.state.InviteDeepLink
 import xavier.pedro.suavez.ui.state.MainTab
 import xavier.pedro.suavez.ui.state.SnackbarFeedback
 import xavier.pedro.suavez.ui.state.SuaVezSharedViewModel
@@ -43,6 +46,8 @@ class MainActivity : AppCompatActivity() {
     private var previousHasHouse: Boolean? = null
     private var lastShownSnackbarId: Long? = null
     private var currentSnackbar: Snackbar? = null
+    private var switchHouseDialog: AlertDialog? = null
+    private var shownSwitchHouseCode: String? = null
 
     private val backPressedCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
@@ -78,6 +83,7 @@ class MainActivity : AppCompatActivity() {
                     renderBottomNavigation(shell)
                     syncNavigationDestination(shell)
                     renderSnackbar(state.snackbar)
+                    renderSwitchHouseDialog(state.currentHouse?.nome, state.pendingSwitchHouseCode)
                 }
             }
         }
@@ -94,6 +100,11 @@ class MainActivity : AppCompatActivity() {
         if (destination == TaskDeadlineNotifications.DESTINATION_OPEN_TASKS) {
             intent.removeExtra(TaskDeadlineNotifications.EXTRA_OPEN_DESTINATION)
             sharedViewModel.stateHolder.requestOpenTasksDeepLink()
+        }
+        val inviteCode = InviteDeepLink.extractInviteCode(intent?.dataString)
+        if (inviteCode != null) {
+            intent?.data = null
+            sharedViewModel.stateHolder.requestInviteDeepLink(inviteCode)
         }
     }
 
@@ -279,6 +290,38 @@ class MainActivity : AppCompatActivity() {
 
         currentSnackbar = snackbar
         snackbar.show()
+    }
+
+    private fun renderSwitchHouseDialog(currentHouseName: String?, targetCode: String?) {
+        if (targetCode == null || currentHouseName == null) {
+            switchHouseDialog?.dismiss()
+            switchHouseDialog = null
+            shownSwitchHouseCode = null
+            return
+        }
+        if (targetCode == shownSwitchHouseCode && switchHouseDialog?.isShowing == true) return
+
+        switchHouseDialog?.dismiss()
+        shownSwitchHouseCode = targetCode
+        switchHouseDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.invite_switch_house_title)
+            .setMessage(getString(R.string.invite_switch_house_message, currentHouseName, targetCode))
+            .setPositiveButton(R.string.invite_switch_house_confirm) { _, _ ->
+                sharedViewModel.stateHolder.confirmSwitchHouse()
+            }
+            .setNegativeButton(R.string.invite_switch_house_cancel) { _, _ ->
+                sharedViewModel.stateHolder.dismissSwitchHousePrompt()
+            }
+            .setOnCancelListener {
+                sharedViewModel.stateHolder.dismissSwitchHousePrompt()
+            }
+            .show()
+    }
+
+    override fun onDestroy() {
+        switchHouseDialog?.dismiss()
+        switchHouseDialog = null
+        super.onDestroy()
     }
 
     private fun navigateToLogin() {

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "xavier.pedro.suavez",
+      "sha256_cert_fingerprints": [
+        "F0:8D:21:E8:15:39:38:F7:6C:CF:50:84:CF:A2:BA:AF:FA:FA:8E:44:AE:78:4C:52:8A:39:01:9E:01:FB:58:88"
+      ]
+    }
+  }
+]

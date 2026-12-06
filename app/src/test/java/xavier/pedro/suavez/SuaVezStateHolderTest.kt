@@ -38,6 +38,7 @@ import xavier.pedro.suavez.data.repository.RolloverPlan
 import xavier.pedro.suavez.data.repository.SuaVezDataSource
 import xavier.pedro.suavez.ui.MainShellDestination
 import xavier.pedro.suavez.ui.state.AppDestination
+import xavier.pedro.suavez.ui.state.InviteDeepLink
 import xavier.pedro.suavez.ui.state.MainTab
 import xavier.pedro.suavez.ui.state.SuaVezAppContainer
 import xavier.pedro.suavez.ui.state.SuaVezSharedViewModel
@@ -1873,6 +1874,64 @@ class SuaVezStateHolderTest {
                 currentUserUid = "me",
             ),
         )
+    }
+
+    @Test
+    fun inviteDeepLinkParsesHttpsAndCustomSchemeAndRejectsInvalidUrls() {
+        assertEquals(
+            "https://suavez-b5a1e.web.app/entrar?codigo=SV-1234",
+            InviteDeepLink.buildInviteUrl("sv1234"),
+        )
+        assertEquals(
+            "SV-1234",
+            InviteDeepLink.extractInviteCode("https://suavez-b5a1e.web.app/entrar?codigo=sv1234&utm_source=wa"),
+        )
+        assertEquals(
+            "SV-1234",
+            InviteDeepLink.extractInviteCode("suavez://entrar?codigo=SV-1234"),
+        )
+        assertNull(InviteDeepLink.extractInviteCode("https://outro.com/entrar?codigo=SV-1234"))
+        assertNull(InviteDeepLink.extractInviteCode("https://suavez-b5a1e.web.app/outra?codigo=SV-1234"))
+        assertNull(InviteDeepLink.extractInviteCode("https://suavez-b5a1e.web.app/entrar?codigo=INVALIDO"))
+    }
+
+    @Test
+    fun inviteDeepLinkAutoJoinsAfterLoginAndPromptsWhenInAnotherHouse() = runBlocking {
+        val fake = FakeSuaVezDataSource(startWithoutHouse = true)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val state = SuaVezStateHolder(dataSource = fake, scope = testScope)
+        try {
+            // Cria duas casas distintas com usuários diferentes
+            state.signInWithGoogleIdToken(ADMIN_TOKEN)
+            state.createHouse("Casa Um")
+            val codeOne = state.uiState.value.currentHouse!!.codigoConvite
+            state.signOut()
+
+            val codeTwo = fake.createHouse(
+                "Casa Dois",
+                User(uid = "u_admin_2", nome = "Admin 2", email = "a2@suavez.app"),
+            ).getOrThrow().codigoConvite
+
+            // Cold start: link chega antes do login -> entra automaticamente após logar
+            state.requestInviteDeepLink(codeOne)
+            assertNull(state.uiState.value.currentHouse)
+            state.signInWithGoogleIdToken(MEMBER_TOKEN)
+            assertEquals(codeOne, state.uiState.value.currentHouse?.codigoConvite)
+            assertNull(state.uiState.value.pendingSwitchHouseCode)
+
+            // Mesmo código da casa atual: não abre prompt de troca
+            state.requestInviteDeepLink(codeOne)
+            assertNull(state.uiState.value.pendingSwitchHouseCode)
+
+            // Código de outra casa: pede confirmação e troca ao confirmar
+            state.requestInviteDeepLink(codeTwo)
+            assertEquals(codeTwo, state.uiState.value.pendingSwitchHouseCode)
+            state.confirmSwitchHouse()
+            assertNull(state.uiState.value.pendingSwitchHouseCode)
+            assertEquals(codeTwo, state.uiState.value.currentHouse?.codigoConvite)
+        } finally {
+            testScope.cancel()
+        }
     }
 }
 

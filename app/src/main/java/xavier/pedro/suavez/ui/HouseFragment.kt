@@ -394,11 +394,12 @@ class HouseFragment : Fragment() {
     }
 
     private fun shareInviteCode(houseName: String, code: String) {
+        val inviteUrl = xavier.pedro.suavez.ui.state.InviteDeepLink.buildInviteUrl(code)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(
                 Intent.EXTRA_TEXT,
-                getString(R.string.house_invite_share_text, houseName, code),
+                getString(R.string.house_invite_share_text, houseName, code, inviteUrl),
             )
         }
         try {

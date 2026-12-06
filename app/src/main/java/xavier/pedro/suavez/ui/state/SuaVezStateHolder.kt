@@ -18,6 +18,7 @@ import xavier.pedro.suavez.ui.toPreferencesUiModel
 import xavier.pedro.suavez.data.model.Task
 import xavier.pedro.suavez.data.repository.AuthSession
 import xavier.pedro.suavez.data.repository.DateCycleUtils
+import xavier.pedro.suavez.data.repository.HouseRepository
 import xavier.pedro.suavez.data.repository.SuaVezDataSource
 import xavier.pedro.suavez.data.repository.toFirestoreUser
 import xavier.pedro.suavez.data.repository.toTaskDeadline
@@ -63,6 +64,7 @@ class SuaVezStateHolder(
     private val scheduledReminders = mutableMapOf<ReminderKey, ScheduledReminder>()
     private var hasReconciledCurrentSession: Boolean = false
     private var pendingOpenTasksDeepLink: Boolean = false
+    private var pendingInviteCode: String? = null
 
     private data class ReminderKey(
         val assignmentId: String,
@@ -108,6 +110,67 @@ class SuaVezStateHolder(
             openOpenTasks()
         } else {
             pendingOpenTasksDeepLink = true
+        }
+    }
+
+    fun requestInviteDeepLink(rawCode: String) {
+        val code = HouseRepository.normalizeInviteCode(rawCode)
+        if (!HouseRepository.isValidInviteCode(code)) {
+            showMessage("Código de convite inválido")
+            return
+        }
+        if (state.currentUser == null) {
+            pendingInviteCode = code
+            return
+        }
+        processInviteCode(code)
+    }
+
+    fun dismissSwitchHousePrompt() {
+        _uiState.update { it.copy(pendingSwitchHouseCode = null) }
+    }
+
+    fun confirmSwitchHouse() {
+        val targetCode = state.pendingSwitchHouseCode ?: return
+        val snapshot = state
+        val houseId = snapshot.currentHouse?.id ?: return
+        val uid = snapshot.currentUser?.uid ?: return
+        _uiState.update { it.copy(pendingSwitchHouseCode = null) }
+
+        if (snapshot.isAdmin && snapshot.members.size > 1) {
+            showMessage("Transfira a administração na aba Casa antes de trocar de casa")
+            return
+        }
+
+        scope.launch {
+            val leaveResult = if (snapshot.isAdmin) {
+                dataSource.destroyHouse(houseId)
+            } else {
+                dataSource.leaveHouseAsMember(houseId, uid)
+            }
+            leaveResult
+                .onSuccess {
+                    clearHouseForCurrentUser("Você saiu da casa")
+                    dataSource.joinHouseByCode(targetCode, snapshot.currentUser.toFirestoreUser())
+                        .onSuccess { newHouse ->
+                            enterHouseSession(newHouse, emptyList())
+                            showMessage("Você entrou na ${newHouse.nome}!")
+                        }
+                        .onFailure { showError("Erro ao entrar na casa", it) }
+                }
+                .onFailure { showError("Erro ao sair da casa", it) }
+        }
+    }
+
+    private fun processInviteCode(code: String) {
+        pendingInviteCode = null
+        val currentHouse = state.currentHouse
+        when {
+            currentHouse == null -> joinHouseByCode(code)
+            currentHouse.codigoConvite.equals(code, ignoreCase = true) -> {
+                showMessage("Você já está na casa \"${currentHouse.nome}\"")
+            }
+            else -> _uiState.update { it.copy(pendingSwitchHouseCode = code) }
         }
     }
 
@@ -234,6 +297,7 @@ class SuaVezStateHolder(
                     snackbar = null,
                 )
             }
+            pendingInviteCode?.let { processInviteCode(it) }
         } else {
             _uiState.update { current ->
                 current.copy(
@@ -245,6 +309,7 @@ class SuaVezStateHolder(
                 )
             }
             enterHouseSession(house, session.members)
+            pendingInviteCode?.let { processInviteCode(it) }
         }
     }
 
@@ -253,6 +318,7 @@ class SuaVezStateHolder(
         cancelAllReminders()
         pushManager.clearActiveHouse()
         pendingOpenTasksDeepLink = false
+        pendingInviteCode = null
         rawAssignments = emptyList()
         claimedInSessionIds.clear()
         sessionRestoreAttempted = false

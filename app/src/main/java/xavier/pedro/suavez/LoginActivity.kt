@@ -19,6 +19,7 @@ import xavier.pedro.suavez.auth.GoogleAuthHelper
 import xavier.pedro.suavez.auth.GoogleSignInOutcome
 import xavier.pedro.suavez.databinding.ActivityLoginBinding
 import xavier.pedro.suavez.notifications.TaskDeadlineNotifications
+import xavier.pedro.suavez.ui.state.InviteDeepLink
 import xavier.pedro.suavez.ui.state.SnackbarFeedback
 import xavier.pedro.suavez.ui.state.SuaVezSharedViewModel
 
@@ -86,6 +87,11 @@ class LoginActivity : AppCompatActivity() {
         if (destination == TaskDeadlineNotifications.DESTINATION_OPEN_TASKS) {
             intent.removeExtra(TaskDeadlineNotifications.EXTRA_OPEN_DESTINATION)
             sharedViewModel.stateHolder.requestOpenTasksDeepLink()
+        }
+        val inviteCode = InviteDeepLink.extractInviteCode(intent?.dataString)
+        if (inviteCode != null) {
+            intent?.data = null
+            sharedViewModel.stateHolder.requestInviteDeepLink(inviteCode)
         }
     }
 

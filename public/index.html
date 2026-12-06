@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sua Vez — Convite para casa</title>
+  <meta name="description" content="Entre na casa pelo aplicativo Sua Vez usando o código de convite." />
+  <style>
+    :root { color-scheme: light; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #FAF7F2; color: #1F1E1C; padding: 24px; }
+    main { max-width: 400px; width: 100%; background: #FFFFFF; border-radius: 20px; padding: 28px; box-shadow: 0 8px 30px rgba(0,0,0,.06); text-align: center; }
+    h1 { margin: 0 0 8px; font-size: 1.5rem; }
+    p { margin: 0 0 20px; color: #5C5852; line-height: 1.5; }
+    .code { font-size: 1.75rem; font-weight: 700; letter-spacing: 0.08em; padding: 14px; border-radius: 12px; background: #F4EFE6; margin-bottom: 18px; }
+    .actions { display: flex; flex-direction: column; gap: 10px; }
+    button, a.btn { display: block; width: 100%; box-sizing: border-box; padding: 13px 16px; border-radius: 12px; font-size: 1rem; font-weight: 600; text-decoration: none; cursor: pointer; border: none; }
+    a.btn { background: #1F1E1C; color: #FFFFFF; }
+    button { background: #F4EFE6; color: #1F1E1C; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Sua Vez</h1>
+    <p id="subtitle">Use o código abaixo para entrar na casa pelo aplicativo.</p>
+    <div id="codeBox" class="code hidden"></div>
+    <div class="actions">
+      <a id="openAppBtn" class="btn hidden" href="#">Abrir no app</a>
+      <button id="copyBtn" class="hidden" type="button">Copiar código</button>
+    </div>
+  </main>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const rawCode = (params.get("codigo") || params.get("code") || "").trim().toUpperCase();
+    const codeBox = document.getElementById("codeBox");
+    const openAppBtn = document.getElementById("openAppBtn");
+    const copyBtn = document.getElementById("copyBtn");
+    const subtitle = document.getElementById("subtitle");
+
+    if (rawCode) {
+      codeBox.textContent = rawCode;
+      codeBox.classList.remove("hidden");
+      openAppBtn.href = "suavez://entrar?codigo=" + encodeURIComponent(rawCode);
+      openAppBtn.classList.remove("hidden");
+      copyBtn.classList.remove("hidden");
+      copyBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(rawCode);
+          copyBtn.textContent = "Código copiado ✓";
+        } catch {
+          copyBtn.textContent = "Copie o código acima";
+        }
+      });
+    } else {
+      subtitle.textContent = "Peça para quem te convidou enviar o link completo ou o código da casa.";
+    }
+  </script>
+</body>
+</html>
