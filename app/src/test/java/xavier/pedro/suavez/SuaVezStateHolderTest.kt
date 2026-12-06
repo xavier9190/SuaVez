@@ -47,9 +47,12 @@ import xavier.pedro.suavez.ui.state.TaskCategory
 import xavier.pedro.suavez.ui.state.TaskDeadline
 import xavier.pedro.suavez.ui.state.TaskFrequency
 import xavier.pedro.suavez.data.repository.AuthSession
+import xavier.pedro.suavez.notifications.HousePushManager
 import xavier.pedro.suavez.notifications.ReminderMilestone
 import xavier.pedro.suavez.notifications.ScheduledReminder
+import xavier.pedro.suavez.notifications.TaskDeadlineNotifications
 import xavier.pedro.suavez.notifications.TaskReminderScheduler
+import xavier.pedro.suavez.ui.state.TasksFilter
 import xavier.pedro.suavez.ui.state.UiUser
 import xavier.pedro.suavez.ui.state.isHouseBalanced
 import xavier.pedro.suavez.ui.toMainShellUiModel
@@ -1520,6 +1523,379 @@ class SuaVezStateHolderTest {
             testScope.cancel()
         }
     }
+
+    @Test
+    fun unclaimTaskByAssigneeMovesToOpenTasksClearsSessionFlagAndCancelsReminders() = runBlocking {
+        val fake = FakeSuaVezDataSource(initialWeekKey = "2026-W46")
+        val scheduler = FakeTaskReminderScheduler()
+        val now = ZonedDateTime.of(2026, 11, 10, 10, 0, 0, 0, ZoneId.of("UTC"))
+            .toInstant()
+            .toEpochMilli()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val state = SuaVezStateHolder(
+            dataSource = fake,
+            scope = testScope,
+            reminderScheduler = scheduler,
+            nowProvider = { now },
+            timeZoneProvider = { TimeZone.getTimeZone("UTC") },
+        )
+        try {
+            state.signInWithGoogleIdToken(MEMBER_TOKEN)
+            state.addWeeklyTask(
+                title = "Tirar lixo",
+                category = TaskCategory.LIMPEZA,
+                points = 2,
+                deadline = TaskDeadline.SEM_PRAZO,
+                dataAgendada = "2026-11-11",
+                horario = "19:00",
+            )
+            val id = state.uiState.value.openAssignments.single().id
+            state.claimOpenTask(id)
+
+            assertEquals(1, state.uiState.value.myAssignments.size)
+            assertTrue(state.uiState.value.myAssignments.single().justClaimedInSession)
+            assertEquals(2, scheduler.forAssignment(id).size)
+
+            state.unclaimTask(id)
+
+            assertEquals(1, fake.unclaimCalls)
+            assertTrue(state.uiState.value.myAssignments.isEmpty())
+            val openTask = state.uiState.value.openAssignments.single()
+            assertEquals(id, openTask.id)
+            assertFalse(openTask.isDone)
+            assertNull(openTask.assigneeUid)
+            assertFalse(openTask.justClaimedInSession)
+            assertEquals(AssignmentStatus.PENDENTE.name, fake.allAssignments(TEST_HOUSE_ID).single().status)
+            assertEquals("Atividade devolvida para Tarefas abertas", state.uiState.value.snackbar?.message)
+            assertTrue(scheduler.forAssignment(id).isEmpty())
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun unclaimTaskByAdminWorksForOtherMemberTask() = runBlocking {
+        val fake = FakeSuaVezDataSource()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val state = SuaVezStateHolder(dataSource = fake, scope = testScope)
+        try {
+            state.signInWithGoogleIdToken(ADMIN_TOKEN)
+            state.addWeeklyTask("Lavar louça", TaskCategory.LIMPEZA, 5, TaskDeadline.HOJE)
+            val id = state.uiState.value.openAssignments.single().id
+            fake.setAssignmentAssignee(TEST_HOUSE_ID, id, MEMBER_UID, "Membro Teste")
+
+            state.unclaimTask(id)
+
+            assertEquals(1, fake.unclaimCalls)
+            val openTask = state.uiState.value.openAssignments.single()
+            assertFalse(openTask.isDone)
+            assertNull(openTask.assigneeUid)
+            assertEquals(AssignmentStatus.PENDENTE.name, fake.allAssignments(TEST_HOUSE_ID).single().status)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun unclaimTaskBlocksCompletedTasksAndUnauthorizedMember() = runBlocking {
+        val fake = FakeSuaVezDataSource()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val state = SuaVezStateHolder(dataSource = fake, scope = testScope)
+        try {
+            state.signInWithGoogleIdToken(MEMBER_TOKEN)
+            state.addWeeklyTask("Tarefa do admin", TaskCategory.OUTRAS, 2, TaskDeadline.HOJE)
+            val adminTaskId = state.uiState.value.openAssignments.single().id
+            fake.setAssignmentAssignee(TEST_HOUSE_ID, adminTaskId, ADMIN_UID, "Admin Teste")
+
+            // Membro comum não pode desvincular tarefa de outro morador
+            state.unclaimTask(adminTaskId)
+            assertEquals(0, fake.unclaimCalls)
+            assertEquals(ADMIN_UID, state.uiState.value.assignments.single().assigneeUid)
+
+            // Tarefa concluída pelo próprio responsável também é bloqueada
+            state.addWeeklyTask("Minha tarefa", TaskCategory.LIMPEZA, 2, TaskDeadline.HOJE)
+            val memberTaskId = state.uiState.value.openAssignments.single().id
+            state.claimOpenTask(memberTaskId)
+            state.toggleTaskDone(memberTaskId)
+            assertTrue(state.uiState.value.assignments.first { it.id == memberTaskId }.isDone)
+
+            state.unclaimTask(memberTaskId)
+            assertEquals(0, fake.unclaimCalls)
+
+            // Mesmo como Admin, tarefa concluída não pode ser desvinculada
+            state.signOut()
+            state.signInWithGoogleIdToken(ADMIN_TOKEN)
+            state.unclaimTask(memberTaskId)
+            assertEquals(0, fake.unclaimCalls)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun adminTasksFilterResetsOnMemberRemovalOrDemotionAndBlocksToggleOnOthers() = runBlocking {
+        val fake = FakeSuaVezDataSource()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val state = SuaVezStateHolder(dataSource = fake, scope = testScope)
+        try {
+            state.signInWithGoogleIdToken(ADMIN_TOKEN)
+            state.addWeeklyTask("Lavar quintal", TaskCategory.LIMPEZA, 5, TaskDeadline.HOJE)
+            val openTaskId = state.uiState.value.openAssignments.single().id
+
+            // Admin não pode marcar tarefa aberta como concluída diretamente
+            state.toggleTaskDone(openTaskId)
+            assertFalse(state.uiState.value.assignments.single().isDone)
+
+            // Admin não pode marcar tarefa de outro morador como concluída
+            fake.setAssignmentAssignee(TEST_HOUSE_ID, openTaskId, MEMBER_UID, "Membro Teste")
+            state.toggleTaskDone(openTaskId)
+            assertFalse(state.uiState.value.assignments.single().isDone)
+
+            // Filtro por morador é aceito pelo Admin e reseta ao remover o morador
+            state.setTasksFilter(TasksFilter.Member(MEMBER_UID))
+            assertEquals(TasksFilter.Member(MEMBER_UID), state.uiState.value.tasksFilter)
+
+            state.removeMember(MEMBER_UID)
+            assertEquals(TasksFilter.Mine, state.uiState.value.tasksFilter)
+
+            // Ao perder papel de Admin, filtro All reseta para Mine
+            fake.joinHouseByCode(
+                state.uiState.value.currentHouse!!.codigoConvite,
+                User(uid = MEMBER_UID, nome = "Membro Teste", email = "membro@suavez.app"),
+            )
+            state.setTasksFilter(TasksFilter.All)
+            assertEquals(TasksFilter.All, state.uiState.value.tasksFilter)
+            state.promoteToAdmin(MEMBER_UID)
+            assertFalse(state.uiState.value.isAdmin)
+            assertEquals(TasksFilter.Mine, state.uiState.value.tasksFilter)
+
+            // Morador comum não consegue ativar filtro All
+            state.setTasksFilter(TasksFilter.All)
+            assertEquals(TasksFilter.Mine, state.uiState.value.tasksFilter)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun pushTopicSyncsAndClearsAcrossHouseAndSessionLifecycle() = runBlocking {
+        val fake = FakeSuaVezDataSource(startWithoutHouse = true)
+        val push = FakeHousePushManager()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val state = SuaVezStateHolder(dataSource = fake, scope = testScope, pushManager = push)
+        try {
+            // Restaurar sessão sem casa limpa tópico
+            fake.setActiveUserWithoutHouse(MEMBER_UID)
+            state.restoreSession()
+            assertEquals(0, push.syncedHouses.size)
+            assertEquals(1, push.clearCalls)
+
+            // Criar casa assina tópico da nova casa
+            state.createHouse("República Push")
+            val createdHouseId = state.uiState.value.currentHouse!!.id
+            assertEquals(listOf(createdHouseId to MEMBER_UID), push.syncedHouses)
+
+            // Destruir casa limpa tópico
+            state.destroyHouse()
+            assertEquals(2, push.clearCalls)
+
+            // Logout limpa tópico
+            state.signOut()
+            assertEquals(3, push.clearCalls)
+
+            // Entrar em casa existente e sair como membro
+            val seeded = FakeSuaVezDataSource()
+            val push2 = FakeHousePushManager()
+            val state2 = SuaVezStateHolder(dataSource = seeded, scope = testScope, pushManager = push2)
+            state2.signInWithGoogleIdToken(MEMBER_TOKEN)
+            val inviteCode = state2.uiState.value.currentHouse!!.codigoConvite
+            assertEquals(listOf(TEST_HOUSE_ID to MEMBER_UID), push2.syncedHouses)
+            state2.leaveHouseAsMember()
+            assertEquals(1, push2.clearCalls)
+
+            // Entrar via código e transferir admin ao sair
+            state2.signOut()
+            assertEquals(2, push2.clearCalls)
+            state2.signInWithGoogleIdToken(MEMBER_TOKEN)
+            assertEquals(3, push2.clearCalls)
+            state2.joinHouseByCode(inviteCode)
+            assertEquals(listOf(TEST_HOUSE_ID to MEMBER_UID, TEST_HOUSE_ID to MEMBER_UID), push2.syncedHouses)
+
+            state2.signOut()
+            assertEquals(4, push2.clearCalls)
+            state2.signInWithGoogleIdToken(ADMIN_TOKEN)
+            state2.transferAdminAndLeave(MEMBER_UID)
+            assertEquals(5, push2.clearCalls)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun pushDispatchesOnceOnNewTasksAndNeverOnEditsRolloverOrMissingWeekOccurrence() = runBlocking {
+        val fixedWeek = "2026-W20"
+        val fake = FakeSuaVezDataSource(initialWeekKey = fixedWeek)
+        val push = FakeHousePushManager()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val state = SuaVezStateHolder(dataSource = fake, scope = testScope, pushManager = push)
+        try {
+            state.signInWithGoogleIdToken(ADMIN_TOKEN)
+
+            // 1. Atividade única dispara 1 push
+            state.addWeeklyTask("Comprar café", TaskCategory.COMPRAS, 2, TaskDeadline.HOJE)
+            val createdAssignmentId = state.uiState.value.openAssignments.single().id
+            assertEquals(1, push.sentPushes.size)
+            assertEquals(
+                FakeHousePushManager.SentPush(TEST_HOUSE_ID, "Comprar café", createdAssignmentId),
+                push.sentPushes.single(),
+            )
+
+            // 2. Edição de atividade única, desvincular e rollover NÃO disparam
+            state.claimOpenTask(createdAssignmentId)
+            state.unclaimTask(createdAssignmentId)
+            state.updateWeeklyAssignment(createdAssignmentId, "Comprar filtro", TaskCategory.COMPRAS, 2, TaskDeadline.HOJE)
+            fake.advanceHouseToWeek(TEST_HOUSE_ID, "2026-W21")
+            assertEquals(1, push.sentPushes.size)
+
+            // 3. Recorrente nova com múltiplos dias na semana dispara exatamente 1 push
+            state.saveRecurringTask(
+                editingId = null,
+                title = "Regar plantas",
+                category = TaskCategory.OUTRAS,
+                points = 2,
+                frequency = TaskFrequency.SEMANAL,
+                diasSemana = listOf(java.util.Calendar.MONDAY, java.util.Calendar.WEDNESDAY, java.util.Calendar.FRIDAY),
+            )
+            assertEquals(2, push.sentPushes.size)
+            assertEquals("Regar plantas", push.sentPushes[1].taskTitle)
+
+            // 4. Edição da recorrente NÃO dispara
+            val recurringId = state.uiState.value.recurringTasks.single().id
+            state.saveRecurringTask(
+                editingId = recurringId,
+                title = "Regar plantas editado",
+                category = TaskCategory.OUTRAS,
+                points = 2,
+                frequency = TaskFrequency.SEMANAL,
+                diasSemana = listOf(java.util.Calendar.MONDAY),
+            )
+            assertEquals(2, push.sentPushes.size)
+
+            // 5. Recorrente mensal sem ocorrência na semana atual (2026-W21 é 18..24/05/2026; dia 1 não cai nela) NÃO dispara
+            state.saveRecurringTask(
+                editingId = null,
+                title = "Pagar aluguel",
+                category = TaskCategory.CONTAS,
+                points = 5,
+                frequency = TaskFrequency.MENSAL,
+                intervaloValor = 1,
+                intervaloUnidade = Task.INTERVAL_UNIT_MONTHS,
+                diaDoMes = 1,
+                semanaReferencia = "2026-05-01",
+            )
+            assertEquals(2, push.sentPushes.size)
+
+            // 6. Falha no envio do push é isolada e não quebra criação nem exibe erro
+            push.failOnNotify = true
+            state.addWeeklyTask("Limpar varanda", TaskCategory.LIMPEZA, 5, TaskDeadline.SABADO)
+            assertTrue(state.uiState.value.assignments.any { it.titulo == "Limpar varanda" })
+            assertEquals("Tarefa \"Limpar varanda\" adicionada", state.uiState.value.snackbar?.message)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun openTasksDeepLinkWorksOnWarmAndColdStartAndPushPayloadFiltersCreatorAndHouse() = runBlocking {
+        val fake = FakeSuaVezDataSource()
+        fake.setActiveUser(MEMBER_UID)
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val state = SuaVezStateHolder(dataSource = fake, scope = testScope)
+        try {
+            // Cold start: deep link chega antes da sessão ser restaurada
+            state.requestOpenTasksDeepLink()
+            assertEquals(AppDestination.Login, state.uiState.value.destination)
+
+            state.restoreSession()
+            assertEquals(AppDestination.OpenTasks, state.uiState.value.destination)
+
+            // Volta para Tasks e dispara deep link com sessão ativa (warm start)
+            assertTrue(state.navigateBack())
+            assertEquals(AppDestination.Main, state.uiState.value.destination)
+            state.requestOpenTasksDeepLink()
+            assertEquals(AppDestination.OpenTasks, state.uiState.value.destination)
+        } finally {
+            testScope.cancel()
+        }
+
+        // Filtro puro da data-message FCM
+        val valid = TaskDeadlineNotifications.parseNewTaskPushForUser(
+            data = mapOf(
+                "type" to "NEW_TASK",
+                "houseId" to "h1",
+                "taskTitle" to "Lavar louça",
+                "creatorUid" to "other_user",
+                "assignmentId" to "a1",
+            ),
+            activeHouseId = "h1",
+            currentUserUid = "me",
+        )
+        assertNotNull(valid)
+        assertEquals(
+            "Lavar louça acabou de ser criada — cuida marcar a atividade!",
+            TaskDeadlineNotifications.newTaskNotificationBody(valid!!.taskTitle),
+        )
+
+        // Ignora mensagem criada pelo próprio usuário
+        assertNull(
+            TaskDeadlineNotifications.parseNewTaskPushForUser(
+                data = mapOf(
+                    "type" to "NEW_TASK",
+                    "houseId" to "h1",
+                    "taskTitle" to "Lavar louça",
+                    "creatorUid" to "me",
+                ),
+                activeHouseId = "h1",
+                currentUserUid = "me",
+            ),
+        )
+
+        // Ignora mensagem de outra casa
+        assertNull(
+            TaskDeadlineNotifications.parseNewTaskPushForUser(
+                data = mapOf(
+                    "type" to "NEW_TASK",
+                    "houseId" to "h2",
+                    "taskTitle" to "Lavar louça",
+                    "creatorUid" to "other_user",
+                ),
+                activeHouseId = "h1",
+                currentUserUid = "me",
+            ),
+        )
+    }
+}
+
+private class FakeHousePushManager : HousePushManager {
+    data class SentPush(val houseId: String, val taskTitle: String, val assignmentId: String?)
+
+    val syncedHouses = mutableListOf<Pair<String, String>>()
+    var clearCalls: Int = 0
+    val sentPushes = mutableListOf<SentPush>()
+    var failOnNotify: Boolean = false
+
+    override fun syncActiveHouse(houseId: String, userUid: String) {
+        syncedHouses += houseId to userUid
+    }
+
+    override fun clearActiveHouse() {
+        clearCalls += 1
+    }
+
+    override suspend fun notifyNewTask(houseId: String, taskTitle: String, assignmentId: String?) {
+        if (failOnNotify) throw IllegalStateException("Falha de rede simulada")
+        sentPushes += SentPush(houseId, taskTitle, assignmentId)
+    }
 }
 
 private class FakeTaskReminderScheduler : TaskReminderScheduler {
@@ -1567,8 +1943,23 @@ private class FakeSuaVezDataSource(
     var nextSignInError: Throwable? = null
     var nextPreferenceError: Throwable? = null
     var updatePreferenceCalls: Int = 0
+    var unclaimCalls: Int = 0
     var restoreCalls: Int = 0
     var signOutCalls: Int = 0
+
+    fun setActiveUser(uid: String) {
+        activeUid = uid
+    }
+
+    fun setActiveUserWithoutHouse(uid: String) {
+        users[uid] = User(
+            uid = uid,
+            nome = "Usuário $uid",
+            email = "$uid@suavez.app",
+            currentHouseId = null,
+        )
+        activeUid = uid
+    }
     var activeUid: String? = initialActiveUid
     var rolloverStarted: CompletableDeferred<Unit>? = null
     var rolloverRelease: CompletableDeferred<Unit>? = null
@@ -2037,6 +2428,26 @@ private class FakeSuaVezDataSource(
                     status = AssignmentStatus.ATRIBUIDA.name,
                     responsavelUid = memberUid,
                     responsavelNome = memberName,
+                )
+            } else {
+                it
+            }
+        }
+        assignmentsByHouse.value = assignmentsByHouse.value + (houseId to updated)
+    }
+
+    override suspend fun unclaimTask(
+        houseId: String,
+        assignmentId: String,
+    ): Result<Unit> = runCatching {
+        unclaimCalls++
+        val updated = assignmentsByHouse.value[houseId].orEmpty().map {
+            if (it.id == assignmentId) {
+                it.copy(
+                    status = AssignmentStatus.PENDENTE.name,
+                    responsavelUid = null,
+                    responsavelNome = null,
+                    distribuidaAutomaticamente = false,
                 )
             } else {
                 it

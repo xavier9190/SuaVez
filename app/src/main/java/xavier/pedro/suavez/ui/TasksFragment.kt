@@ -16,7 +16,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
+import com.google.android.material.chip.Chip
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
@@ -32,6 +35,7 @@ import xavier.pedro.suavez.databinding.FragmentTasksBinding
 import xavier.pedro.suavez.databinding.ItemOpenTaskPreviewBinding
 import xavier.pedro.suavez.databinding.ItemTaskCardBinding
 import xavier.pedro.suavez.ui.state.SuaVezSharedViewModel
+import xavier.pedro.suavez.ui.state.TasksFilter
 import xavier.pedro.suavez.ui.state.avatarIndexFor
 import xavier.pedro.suavez.ui.state.initialsOf
 import java.util.Locale
@@ -45,6 +49,9 @@ class TasksFragment : Fragment() {
     private val sharedViewModel: SuaVezSharedViewModel by activityViewModels {
         SuaVezSharedViewModel.Factory
     }
+
+    private var renderedFilterChips: List<TasksFilterChipUiModel> = emptyList()
+    private var isSyncingFilterChips = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -138,17 +145,27 @@ class TasksFragment : Fragment() {
         binding.tvQuotaPoints.text = quotaSpan
         binding.quotaProgressBar.setProgress(model.doneFraction, model.pendingFraction)
 
-        // 3. Suas tarefas da semana
+        // 3. Tarefas da semana (com filtros para Admin)
+        binding.tvTasksSectionTitle.text = when (model.activeFilter) {
+            TasksFilter.Mine -> getString(R.string.tasks_my_section_title)
+            TasksFilter.All -> getString(R.string.tasks_all_section_title)
+            is TasksFilter.Member -> getString(
+                R.string.tasks_member_section_title,
+                model.filteredMemberFirstName.orEmpty(),
+            )
+        }
         binding.tvPendingCountChip.text = if (model.pendingCount == 1) {
             getString(R.string.tasks_pending_one)
         } else {
             getString(R.string.tasks_pending_many, model.pendingCount)
         }
+        renderAdminFilterChips(model)
 
         if (model.myTasks.isEmpty()) {
             binding.cardEmptyTasks.isVisible = true
             binding.llMyTasksContainer.isVisible = false
             binding.llMyTasksContainer.removeAllViews()
+            renderContextualEmptyState(model)
         } else {
             binding.cardEmptyTasks.isVisible = false
             binding.llMyTasksContainer.isVisible = true
@@ -235,6 +252,27 @@ class TasksFragment : Fragment() {
 
         cardBinding.viewSuaVezAccent.isVisible = showSuaVez
         cardBinding.tvSuaVezBadge.isVisible = showSuaVez
+        when (val badge = item.assigneeBadge) {
+            null -> cardBinding.tvAssigneeBadge.isVisible = false
+            TaskAssigneeBadge.Open -> {
+                cardBinding.tvAssigneeBadge.isVisible = true
+                cardBinding.tvAssigneeBadge.text = getString(R.string.tasks_badge_open)
+                ViewCompat.setBackgroundTintList(
+                    cardBinding.tvAssigneeBadge,
+                    ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.ambar_vez_suave)),
+                )
+                cardBinding.tvAssigneeBadge.setTextColor(ContextCompat.getColor(ctx, R.color.ambar_vez_texto))
+            }
+            is TaskAssigneeBadge.Assigned -> {
+                cardBinding.tvAssigneeBadge.isVisible = true
+                cardBinding.tvAssigneeBadge.text = badge.displayName
+                ViewCompat.setBackgroundTintList(
+                    cardBinding.tvAssigneeBadge,
+                    ColorStateList.valueOf(ContextCompat.getColor(ctx, AVATAR_COLORS[avatarIndexFor(badge.uid)])),
+                )
+                cardBinding.tvAssigneeBadge.setTextColor(ContextCompat.getColor(ctx, R.color.tinta))
+            }
+        }
         if (showSuaVez) {
             val amberStart = ColorUtils.setAlphaComponent(
                 ContextCompat.getColor(ctx, R.color.ambar_vez),
@@ -249,6 +287,7 @@ class TasksFragment : Fragment() {
             cardBinding.flTaskContent.background = null
         }
 
+        cardBinding.btnTaskCheckbox.isVisible = item.showCheckbox
         cardBinding.viewCheckboxBox.setBackgroundResource(
             if (task.isDone) R.drawable.bg_checkbox_checked else R.drawable.bg_checkbox_unchecked,
         )
@@ -256,7 +295,6 @@ class TasksFragment : Fragment() {
         cardBinding.ivCheckboxCheck.imageTintList = ColorStateList.valueOf(
             ContextCompat.getColor(ctx, if (nightMode) R.color.parede else R.color.white),
         )
-        cardBinding.btnTaskCheckbox.contentDescription = getString(R.string.cd_toggle_task, task.titulo)
 
         val effortStyle = ctx.effortVisualStyle(task.effortLevel)
         ViewCompat.setBackgroundTintList(
@@ -286,11 +324,168 @@ class TasksFragment : Fragment() {
         cardBinding.tvEffortPill.text = formatPoints(task.pontos)
         cardBinding.tvEffortPill.alpha = if (task.isDone) 0.55f else 1f
 
-        val onToggle = View.OnClickListener {
-            sharedViewModel.stateHolder.toggleTaskDone(task.id)
+        if (item.canToggleDone) {
+            val onToggle = View.OnClickListener {
+                sharedViewModel.stateHolder.toggleTaskDone(task.id)
+            }
+            cardBinding.btnTaskCheckbox.alpha = 1f
+            cardBinding.btnTaskCheckbox.isClickable = true
+            cardBinding.btnTaskCheckbox.contentDescription = getString(R.string.cd_toggle_task, task.titulo)
+            cardBinding.cardTaskRoot.isClickable = true
+            cardBinding.cardTaskRoot.setOnClickListener(onToggle)
+            cardBinding.btnTaskCheckbox.setOnClickListener(onToggle)
+        } else {
+            cardBinding.cardTaskRoot.setOnClickListener(null)
+            cardBinding.cardTaskRoot.isClickable = false
+            cardBinding.btnTaskCheckbox.setOnClickListener(null)
+            cardBinding.btnTaskCheckbox.isClickable = false
+            cardBinding.btnTaskCheckbox.alpha = 0.5f
+            cardBinding.btnTaskCheckbox.contentDescription = getString(
+                if (task.isDone) R.string.cd_task_status_done else R.string.cd_task_status_pending,
+                task.titulo,
+            )
         }
-        cardBinding.cardTaskRoot.setOnClickListener(onToggle)
-        cardBinding.btnTaskCheckbox.setOnClickListener(onToggle)
+
+        cardBinding.btnTaskMore.isVisible = item.hasActions
+        cardBinding.btnTaskMore.contentDescription = getString(R.string.cd_task_more_actions, task.titulo)
+        cardBinding.btnTaskMore.setOnClickListener { anchor ->
+            showTaskActionsMenu(anchor, item)
+        }
+    }
+
+    private fun renderAdminFilterChips(model: TasksUiModel) {
+        binding.hsvAdminTaskFilters.isVisible = model.showAdminFilters
+        if (!model.showAdminFilters) {
+            if (renderedFilterChips.isNotEmpty()) {
+                renderedFilterChips = emptyList()
+                binding.chipGroupTaskFilters.removeAllViews()
+            }
+            return
+        }
+        if (model.filterChips == renderedFilterChips) return
+        renderedFilterChips = model.filterChips
+
+        val ctx = requireContext()
+        val checkedStates = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        val bgColors = ColorStateList(
+            checkedStates,
+            intArrayOf(
+                ContextCompat.getColor(ctx, R.color.nevoa),
+                ContextCompat.getColor(ctx, R.color.superficie),
+            ),
+        )
+        val strokeColors = ColorStateList(
+            checkedStates,
+            intArrayOf(
+                ContextCompat.getColor(ctx, R.color.verde_casa),
+                ContextCompat.getColor(ctx, R.color.linha),
+            ),
+        )
+        val textColors = ColorStateList(
+            checkedStates,
+            intArrayOf(
+                ContextCompat.getColor(ctx, R.color.verde_fundo),
+                ContextCompat.getColor(ctx, R.color.tinta_suave),
+            ),
+        )
+
+        isSyncingFilterChips = true
+        binding.chipGroupTaskFilters.removeAllViews()
+        model.filterChips.forEach { chipModel ->
+            val chip = Chip(ctx).apply {
+                id = View.generateViewId()
+                text = chipModel.label
+                isCheckable = true
+                isCheckedIconVisible = false
+                isChecked = chipModel.isSelected
+                chipBackgroundColor = bgColors
+                chipStrokeColor = strokeColors
+                chipStrokeWidth = ctx.dp(1).toFloat()
+                setTextColor(textColors)
+                setOnClickListener {
+                    if (!isSyncingFilterChips) {
+                        sharedViewModel.stateHolder.setTasksFilter(chipModel.filter)
+                    }
+                }
+            }
+            binding.chipGroupTaskFilters.addView(chip)
+        }
+        isSyncingFilterChips = false
+    }
+
+    private fun renderContextualEmptyState(model: TasksUiModel) {
+        when (model.activeFilter) {
+            TasksFilter.Mine -> {
+                binding.tvEmptyTasksTitle.setText(R.string.tasks_empty_title)
+                binding.tvEmptyTasksSubtitle.setText(R.string.tasks_empty_subtitle)
+                binding.btnEmptyOpenTasks.isVisible = true
+            }
+            TasksFilter.All -> {
+                binding.tvEmptyTasksTitle.setText(R.string.tasks_empty_all_title)
+                binding.tvEmptyTasksSubtitle.setText(R.string.tasks_empty_all_subtitle)
+                binding.btnEmptyOpenTasks.isVisible = false
+            }
+            is TasksFilter.Member -> {
+                binding.tvEmptyTasksTitle.setText(R.string.tasks_empty_member_title)
+                binding.tvEmptyTasksSubtitle.text = getString(
+                    R.string.tasks_empty_member_subtitle,
+                    model.filteredMemberFirstName.orEmpty(),
+                )
+                binding.btnEmptyOpenTasks.isVisible = false
+            }
+        }
+    }
+
+    private fun showTaskActionsMenu(anchor: View, item: TaskItemUiModel) {
+        val task = item.assignment
+        val popup = PopupMenu(requireContext(), anchor)
+        if (item.canClaim) {
+            popup.menu.add(0, MENU_ACTION_CLAIM, 0, R.string.action_claim_activity)
+        }
+        if (item.canUnclaim) {
+            popup.menu.add(0, MENU_ACTION_UNCLAIM, 1, R.string.action_unclaim_task)
+        }
+        if (item.canEdit) {
+            popup.menu.add(0, MENU_ACTION_EDIT, 2, R.string.action_edit_activity)
+        }
+        popup.setOnMenuItemClickListener { menuItem ->
+            when (menuItem.itemId) {
+                MENU_ACTION_CLAIM -> {
+                    sharedViewModel.stateHolder.claimOpenTask(task.id)
+                    true
+                }
+                MENU_ACTION_UNCLAIM -> {
+                    confirmUnclaimTask(task.id, task.titulo)
+                    true
+                }
+                MENU_ACTION_EDIT -> {
+                    openEditAssignmentSheet(task.id)
+                    true
+                }
+                else -> false
+            }
+        }
+        popup.show()
+    }
+
+    private fun confirmUnclaimTask(assignmentId: String, title: String) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.dialog_unclaim_task_title)
+            .setMessage(getString(R.string.dialog_unclaim_task_message, title))
+            .setNegativeButton(R.string.action_cancel, null)
+            .setPositiveButton(R.string.action_confirm_unclaim) { _, _ ->
+                sharedViewModel.stateHolder.unclaimTask(assignmentId)
+            }
+            .show()
+    }
+
+    private fun openEditAssignmentSheet(assignmentId: String) {
+        if (childFragmentManager.findFragmentByTag(ActivityFormBottomSheet.TAG) == null &&
+            !childFragmentManager.isStateSaved
+        ) {
+            ActivityFormBottomSheet.newEditAssignmentInstance(assignmentId)
+                .show(childFragmentManager, ActivityFormBottomSheet.TAG)
+        }
     }
 
     private fun renderMemberAvatars(members: List<xavier.pedro.suavez.ui.state.UiMember>) {
@@ -331,6 +526,13 @@ class TasksFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        renderedFilterChips = emptyList()
         _binding = null
+    }
+
+    private companion object {
+        const val MENU_ACTION_CLAIM = 1
+        const val MENU_ACTION_UNCLAIM = 2
+        const val MENU_ACTION_EDIT = 3
     }
 }

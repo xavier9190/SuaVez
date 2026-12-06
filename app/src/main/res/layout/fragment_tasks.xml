@@ -177,6 +177,7 @@
             android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/tv_tasks_section_title"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="8dp"
@@ -201,6 +202,25 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
+        <HorizontalScrollView
+            android:id="@+id/hsv_admin_task_filters"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:clipToPadding="false"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/chip_group_task_filters"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:chipSpacingHorizontal="8dp"
+                app:selectionRequired="true"
+                app:singleLine="true"
+                app:singleSelection="true" />
+        </HorizontalScrollView>
+
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/card_empty_tasks"
             style="@style/Widget.SuaVez.Card"
@@ -223,6 +243,7 @@
                     android:src="@drawable/ic_suavez_mark" />
 
                 <TextView
+                    android:id="@+id/tv_empty_tasks_title"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
@@ -232,6 +253,7 @@
                     android:textSize="16sp" />
 
                 <TextView
+                    android:id="@+id/tv_empty_tasks_subtitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"

@@ -22,6 +22,12 @@ sealed interface AppDestination {
     data object OpenTasks : AppDestination
 }
 
+sealed interface TasksFilter {
+    data object Mine : TasksFilter
+    data object All : TasksFilter
+    data class Member(val uid: String) : TasksFilter
+}
+
 enum class TaskCategory(val label: String) {
     LIMPEZA("Limpeza"),
     COMPRAS("Compras"),
