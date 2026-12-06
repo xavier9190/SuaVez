@@ -1520,6 +1520,114 @@ class SuaVezStateHolderTest {
             testScope.cancel()
         }
     }
+
+    @Test
+    fun unclaimTaskByAssigneeMovesToOpenTasksClearsSessionFlagAndCancelsReminders() = runBlocking {
+        val fake = FakeSuaVezDataSource(initialWeekKey = "2026-W46")
+        val scheduler = FakeTaskReminderScheduler()
+        val now = ZonedDateTime.of(2026, 11, 10, 10, 0, 0, 0, ZoneId.of("UTC"))
+            .toInstant()
+            .toEpochMilli()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val state = SuaVezStateHolder(
+            dataSource = fake,
+            scope = testScope,
+            reminderScheduler = scheduler,
+            nowProvider = { now },
+            timeZoneProvider = { TimeZone.getTimeZone("UTC") },
+        )
+        try {
+            state.signInWithGoogleIdToken(MEMBER_TOKEN)
+            state.addWeeklyTask(
+                title = "Tirar lixo",
+                category = TaskCategory.LIMPEZA,
+                points = 2,
+                deadline = TaskDeadline.SEM_PRAZO,
+                dataAgendada = "2026-11-11",
+                horario = "19:00",
+            )
+            val id = state.uiState.value.openAssignments.single().id
+            state.claimOpenTask(id)
+
+            assertEquals(1, state.uiState.value.myAssignments.size)
+            assertTrue(state.uiState.value.myAssignments.single().justClaimedInSession)
+            assertEquals(2, scheduler.forAssignment(id).size)
+
+            state.unclaimTask(id)
+
+            assertEquals(1, fake.unclaimCalls)
+            assertTrue(state.uiState.value.myAssignments.isEmpty())
+            val openTask = state.uiState.value.openAssignments.single()
+            assertEquals(id, openTask.id)
+            assertFalse(openTask.isDone)
+            assertNull(openTask.assigneeUid)
+            assertFalse(openTask.justClaimedInSession)
+            assertEquals(AssignmentStatus.PENDENTE.name, fake.allAssignments(TEST_HOUSE_ID).single().status)
+            assertEquals("Atividade devolvida para Tarefas abertas", state.uiState.value.snackbar?.message)
+            assertTrue(scheduler.forAssignment(id).isEmpty())
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun unclaimTaskByAdminWorksForOtherMemberTask() = runBlocking {
+        val fake = FakeSuaVezDataSource()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val state = SuaVezStateHolder(dataSource = fake, scope = testScope)
+        try {
+            state.signInWithGoogleIdToken(ADMIN_TOKEN)
+            state.addWeeklyTask("Lavar louça", TaskCategory.LIMPEZA, 5, TaskDeadline.HOJE)
+            val id = state.uiState.value.openAssignments.single().id
+            fake.setAssignmentAssignee(TEST_HOUSE_ID, id, MEMBER_UID, "Membro Teste")
+
+            state.unclaimTask(id)
+
+            assertEquals(1, fake.unclaimCalls)
+            val openTask = state.uiState.value.openAssignments.single()
+            assertFalse(openTask.isDone)
+            assertNull(openTask.assigneeUid)
+            assertEquals(AssignmentStatus.PENDENTE.name, fake.allAssignments(TEST_HOUSE_ID).single().status)
+        } finally {
+            testScope.cancel()
+        }
+    }
+
+    @Test
+    fun unclaimTaskBlocksCompletedTasksAndUnauthorizedMember() = runBlocking {
+        val fake = FakeSuaVezDataSource()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val state = SuaVezStateHolder(dataSource = fake, scope = testScope)
+        try {
+            state.signInWithGoogleIdToken(MEMBER_TOKEN)
+            state.addWeeklyTask("Tarefa do admin", TaskCategory.OUTRAS, 2, TaskDeadline.HOJE)
+            val adminTaskId = state.uiState.value.openAssignments.single().id
+            fake.setAssignmentAssignee(TEST_HOUSE_ID, adminTaskId, ADMIN_UID, "Admin Teste")
+
+            // Membro comum não pode desvincular tarefa de outro morador
+            state.unclaimTask(adminTaskId)
+            assertEquals(0, fake.unclaimCalls)
+            assertEquals(ADMIN_UID, state.uiState.value.assignments.single().assigneeUid)
+
+            // Tarefa concluída pelo próprio responsável também é bloqueada
+            state.addWeeklyTask("Minha tarefa", TaskCategory.LIMPEZA, 2, TaskDeadline.HOJE)
+            val memberTaskId = state.uiState.value.openAssignments.single().id
+            state.claimOpenTask(memberTaskId)
+            state.toggleTaskDone(memberTaskId)
+            assertTrue(state.uiState.value.assignments.first { it.id == memberTaskId }.isDone)
+
+            state.unclaimTask(memberTaskId)
+            assertEquals(0, fake.unclaimCalls)
+
+            // Mesmo como Admin, tarefa concluída não pode ser desvinculada
+            state.signOut()
+            state.signInWithGoogleIdToken(ADMIN_TOKEN)
+            state.unclaimTask(memberTaskId)
+            assertEquals(0, fake.unclaimCalls)
+        } finally {
+            testScope.cancel()
+        }
+    }
 }
 
 private class FakeTaskReminderScheduler : TaskReminderScheduler {
@@ -1567,6 +1675,7 @@ private class FakeSuaVezDataSource(
     var nextSignInError: Throwable? = null
     var nextPreferenceError: Throwable? = null
     var updatePreferenceCalls: Int = 0
+    var unclaimCalls: Int = 0
     var restoreCalls: Int = 0
     var signOutCalls: Int = 0
     var activeUid: String? = initialActiveUid
@@ -2037,6 +2146,26 @@ private class FakeSuaVezDataSource(
                     status = AssignmentStatus.ATRIBUIDA.name,
                     responsavelUid = memberUid,
                     responsavelNome = memberName,
+                )
+            } else {
+                it
+            }
+        }
+        assignmentsByHouse.value = assignmentsByHouse.value + (houseId to updated)
+    }
+
+    override suspend fun unclaimTask(
+        houseId: String,
+        assignmentId: String,
+    ): Result<Unit> = runCatching {
+        unclaimCalls++
+        val updated = assignmentsByHouse.value[houseId].orEmpty().map {
+            if (it.id == assignmentId) {
+                it.copy(
+                    status = AssignmentStatus.PENDENTE.name,
+                    responsavelUid = null,
+                    responsavelNome = null,
+                    distribuidaAutomaticamente = false,
                 )
             } else {
                 it

@@ -16,7 +16,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
@@ -291,6 +293,57 @@ class TasksFragment : Fragment() {
         }
         cardBinding.cardTaskRoot.setOnClickListener(onToggle)
         cardBinding.btnTaskCheckbox.setOnClickListener(onToggle)
+
+        cardBinding.btnTaskMore.isVisible = item.hasActions
+        cardBinding.btnTaskMore.contentDescription = getString(R.string.cd_task_more_actions, task.titulo)
+        cardBinding.btnTaskMore.setOnClickListener { anchor ->
+            showTaskActionsMenu(anchor, item)
+        }
+    }
+
+    private fun showTaskActionsMenu(anchor: View, item: TaskItemUiModel) {
+        val task = item.assignment
+        val popup = PopupMenu(requireContext(), anchor)
+        if (item.canUnclaim) {
+            popup.menu.add(0, MENU_ACTION_UNCLAIM, 0, R.string.action_unclaim_task)
+        }
+        if (item.canEdit) {
+            popup.menu.add(0, MENU_ACTION_EDIT, 1, R.string.action_edit_activity)
+        }
+        popup.setOnMenuItemClickListener { menuItem ->
+            when (menuItem.itemId) {
+                MENU_ACTION_UNCLAIM -> {
+                    confirmUnclaimTask(task.id, task.titulo)
+                    true
+                }
+                MENU_ACTION_EDIT -> {
+                    openEditAssignmentSheet(task.id)
+                    true
+                }
+                else -> false
+            }
+        }
+        popup.show()
+    }
+
+    private fun confirmUnclaimTask(assignmentId: String, title: String) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.dialog_unclaim_task_title)
+            .setMessage(getString(R.string.dialog_unclaim_task_message, title))
+            .setNegativeButton(R.string.action_cancel, null)
+            .setPositiveButton(R.string.action_confirm_unclaim) { _, _ ->
+                sharedViewModel.stateHolder.unclaimTask(assignmentId)
+            }
+            .show()
+    }
+
+    private fun openEditAssignmentSheet(assignmentId: String) {
+        if (childFragmentManager.findFragmentByTag(ActivityFormBottomSheet.TAG) == null &&
+            !childFragmentManager.isStateSaved
+        ) {
+            ActivityFormBottomSheet.newEditAssignmentInstance(assignmentId)
+                .show(childFragmentManager, ActivityFormBottomSheet.TAG)
+        }
     }
 
     private fun renderMemberAvatars(members: List<xavier.pedro.suavez.ui.state.UiMember>) {
@@ -332,5 +385,10 @@ class TasksFragment : Fragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
+    }
+
+    private companion object {
+        const val MENU_ACTION_UNCLAIM = 1
+        const val MENU_ACTION_EDIT = 2
     }
 }

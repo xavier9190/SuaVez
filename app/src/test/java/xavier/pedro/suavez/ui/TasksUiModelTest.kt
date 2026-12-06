@@ -165,6 +165,39 @@ class TasksUiModelTest {
         assertEquals(2, model.extraOpenTasksCount)
     }
 
+    @Test
+    fun taskCardActionsRespectRoleAndCompletionStatus() {
+        val memberState = SuaVezUiState(
+            currentUser = user,
+            currentHouse = house,
+            members = listOf(UiMember("u1", "Ana", HouseRole.MEMBER, 0)),
+            assignments = listOf(
+                assignment("pending", TaskDeadline.HOJE, pontos = 2, assigneeUid = "u1", isDone = false),
+                assignment("done", TaskDeadline.HOJE, pontos = 2, assigneeUid = "u1", isDone = true),
+            ),
+        )
+        val memberModel = memberState.toTasksUiModel()!!
+        val memberPending = memberModel.myTasks.first { it.assignment.id == "pending" }
+        val memberDone = memberModel.myTasks.first { it.assignment.id == "done" }
+        assertTrue(memberPending.canUnclaim)
+        assertFalse(memberPending.canEdit)
+        assertTrue(memberPending.hasActions)
+        assertFalse(memberDone.hasActions)
+
+        val adminState = memberState.copy(
+            members = listOf(UiMember("u1", "Ana", HouseRole.ADMIN, 0)),
+        )
+        val adminModel = adminState.toTasksUiModel()!!
+        val adminPending = adminModel.myTasks.first { it.assignment.id == "pending" }
+        val adminDone = adminModel.myTasks.first { it.assignment.id == "done" }
+        assertTrue(adminPending.canUnclaim)
+        assertTrue(adminPending.canEdit)
+        assertTrue(adminPending.hasActions)
+        assertFalse(adminDone.canUnclaim)
+        assertFalse(adminDone.canEdit)
+        assertFalse(adminDone.hasActions)
+    }
+
     private fun assignment(
         id: String,
         deadline: TaskDeadline?,
