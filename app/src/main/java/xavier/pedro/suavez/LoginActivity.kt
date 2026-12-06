@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import xavier.pedro.suavez.auth.GoogleAuthHelper
 import xavier.pedro.suavez.auth.GoogleSignInOutcome
 import xavier.pedro.suavez.databinding.ActivityLoginBinding
+import xavier.pedro.suavez.notifications.TaskDeadlineNotifications
 import xavier.pedro.suavez.ui.state.SnackbarFeedback
 import xavier.pedro.suavez.ui.state.SuaVezSharedViewModel
 
@@ -52,6 +53,7 @@ class LoginActivity : AppCompatActivity() {
             insets
         }
 
+        handleDeepLinkIntent(intent)
         sharedViewModel.stateHolder.restoreSessionIfNeeded()
 
         binding.btnSignInGoogle.setOnClickListener {
@@ -70,6 +72,20 @@ class LoginActivity : AppCompatActivity() {
                     renderSnackbar(state.snackbar)
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLinkIntent(intent)
+    }
+
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        val destination = intent?.getStringExtra(TaskDeadlineNotifications.EXTRA_OPEN_DESTINATION)
+        if (destination == TaskDeadlineNotifications.DESTINATION_OPEN_TASKS) {
+            intent.removeExtra(TaskDeadlineNotifications.EXTRA_OPEN_DESTINATION)
+            sharedViewModel.stateHolder.requestOpenTasksDeepLink()
         }
     }
 

@@ -20,6 +20,7 @@ import androidx.navigation.navOptions
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 import xavier.pedro.suavez.databinding.ActivityMainBinding
+import xavier.pedro.suavez.notifications.TaskDeadlineNotifications
 import xavier.pedro.suavez.ui.MainShellDestination
 import xavier.pedro.suavez.ui.MainShellUiModel
 import xavier.pedro.suavez.ui.bindSuaVezAvatar
@@ -62,6 +63,7 @@ class MainActivity : AppCompatActivity() {
         setupInsets()
         setupNavigation()
         onBackPressedDispatcher.addCallback(this, backPressedCallback)
+        handleDeepLinkIntent(intent)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -78,6 +80,20 @@ class MainActivity : AppCompatActivity() {
                     renderSnackbar(state.snackbar)
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLinkIntent(intent)
+    }
+
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        val destination = intent?.getStringExtra(TaskDeadlineNotifications.EXTRA_OPEN_DESTINATION)
+        if (destination == TaskDeadlineNotifications.DESTINATION_OPEN_TASKS) {
+            intent.removeExtra(TaskDeadlineNotifications.EXTRA_OPEN_DESTINATION)
+            sharedViewModel.stateHolder.requestOpenTasksDeepLink()
         }
     }
 

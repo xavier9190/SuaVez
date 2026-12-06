@@ -12,6 +12,10 @@ import xavier.pedro.suavez.R
 
 object TaskDeadlineNotifications {
     const val CHANNEL_ID = "task_deadlines"
+    const val NEW_TASKS_CHANNEL_ID = "suavez_new_tasks"
+    const val EXTRA_OPEN_DESTINATION = "extra_open_destination"
+    const val DESTINATION_OPEN_TASKS = "open_tasks"
+    const val PUSH_TYPE_NEW_TASK = "NEW_TASK"
     const val WORK_TAG = "task_deadline_reminder"
     const val TEST_WORK_TAG = "task_deadline_test_tag"
     const val TEST_WORK_NAME = "task_deadline_test"
@@ -48,14 +52,58 @@ object TaskDeadlineNotifications {
     fun ensureNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val channel = NotificationChannel(
+        val deadlinesChannel = NotificationChannel(
             CHANNEL_ID,
             context.getString(R.string.notification_channel_deadlines_name),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             description = context.getString(R.string.notification_channel_deadlines_desc)
         }
-        manager.createNotificationChannel(channel)
+        val newTasksChannel = NotificationChannel(
+            NEW_TASKS_CHANNEL_ID,
+            context.getString(R.string.notification_channel_new_tasks_name),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = context.getString(R.string.notification_channel_new_tasks_desc)
+        }
+        manager.createNotificationChannel(deadlinesChannel)
+        manager.createNotificationChannel(newTasksChannel)
+    }
+
+    data class NewTaskPushPayload(
+        val houseId: String,
+        val taskTitle: String,
+        val creatorUid: String,
+        val assignmentId: String,
+    )
+
+    fun parseNewTaskPushForUser(
+        data: Map<String, String>,
+        activeHouseId: String?,
+        currentUserUid: String?,
+    ): NewTaskPushPayload? {
+        if (data["type"] != PUSH_TYPE_NEW_TASK) return null
+        val houseId = data["houseId"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val taskTitle = data["taskTitle"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val creatorUid = data["creatorUid"]?.trim().orEmpty()
+        val assignmentId = data["assignmentId"]?.trim().orEmpty()
+        if (activeHouseId.isNullOrBlank() || houseId != activeHouseId) return null
+        if (currentUserUid.isNullOrBlank() || creatorUid == currentUserUid) return null
+        return NewTaskPushPayload(
+            houseId = houseId,
+            taskTitle = taskTitle,
+            creatorUid = creatorUid,
+            assignmentId = assignmentId,
+        )
+    }
+
+    fun newTaskNotificationBody(taskTitle: String): String =
+        "$taskTitle acabou de ser criada — cuida marcar a atividade!"
+
+    fun newTaskNotificationId(assignmentId: String, taskTitle: String): Int {
+        val seed = assignmentId.ifBlank { taskTitle }
+        val raw = "new_task_$seed".hashCode() and 0x7FFFFFFF
+        return if (raw == TEST_NOTIFICATION_ID) raw + 1 else raw
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
